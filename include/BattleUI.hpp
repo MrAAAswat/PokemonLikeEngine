@@ -16,6 +16,7 @@
 #include "AnimationPlayer.hpp"
 #include "BattleAnimation.hpp"
 #include "MoveDatabase.hpp"
+#include "ItemDatabase.hpp"
 
 #include <memory>
 #include <cmath>
@@ -54,13 +55,9 @@ public:
     bool PlayerWon()      const { return m_PlayerWon; }
     bool PlayerLost()     const { return m_PlayerLost; }
     bool PlayerEscaped()  const { return m_EscapeSuccessful && !m_PlayerWon && !m_PlayerLost; }
+    // Any item with an "effect" in items.json can be used in battle.
     bool IsUsableInBattle(const std::string& itemName) {
-    static const std::unordered_set<std::string> usable = {
-            "Pokeball", "Greatball", "Ultraball", "Masterball",
-            "Potion", "Potion1", "Super Potion", "Hyper Potion", "Max Potion",
-            "Antidote", "Paralyze Heal", "Burn Heal", "Ice Heal", "Awakening"
-        };
-        return usable.count(itemName) > 0;
+        return ItemDatabase::IsUsableInBattle(itemName);
     }
 private:
     enum class UIState {
@@ -70,7 +67,8 @@ private:
         WAITING_TEXT,
         POKEMON_MENU,
         BAG_MENU,
-        CATCH_ANIMATION
+        CATCH_ANIMATION,
+        LEARN_MOVE        // asking which move to forget for a new one
     };
 
 
@@ -99,6 +97,19 @@ private:
     void HandleEnemyFaint();
     void AttemptRun();
     void ProcessNextMessage();
+
+    void BeginBattle(std::vector<std::shared_ptr<Pokemon>> playerParty,
+                     std::shared_ptr<Pokemon> enemyPokemon,
+                     const std::string& battleFlag, bool isTrainerBattle);
+    void RunPlayerMove(int moveIndex);   // plays a turn and queues its messages
+    void RefreshMoveTexts();             // move names for the active Pokemon
+    void UpdateMoveInfo();               // PP and type of the highlighted move
+    void RefreshPanels();                // names, status badges and levels
+    void RefreshPlayerSprite();
+    void PushFront(const std::string& line);
+    bool QueueEvolutions();              // true if any party Pokemon evolves
+    void UpdateLearnMove();
+    void FinishLearnMove(int slot);      // slot < 0: don't learn the move
 
     // ── External references ───────────────────────────────────────────────
     std::shared_ptr<Util::Renderer>   m_Renderer;
@@ -148,6 +159,25 @@ private:
     std::shared_ptr<Util::GameObject> m_MoveBox;
     std::shared_ptr<Util::Text>       m_MoveTexts[4];
     std::shared_ptr<Util::GameObject> m_MoveTextObjs[4];
+    std::shared_ptr<Util::Text>       m_PPText;
+    std::shared_ptr<Util::GameObject> m_PPTextObj;
+    std::shared_ptr<Util::Text>       m_MoveTypeText;
+    std::shared_ptr<Util::GameObject> m_MoveTypeTextObj;
+    std::shared_ptr<Util::GameObject> m_PlayerNameObj;
+    std::shared_ptr<Util::GameObject> m_EnemyNameObj;
+
+    // ── Level-up, move learning and evolution ─────────────────────────────
+    std::string m_PendingLearnMove;
+    // Pokemon being asked to forget a move. Null = the active Pokemon.
+    std::shared_ptr<Pokemon> m_LearnMoveTarget;
+    // Whose moves the move box shows: the learn-move target, else the active one.
+    std::shared_ptr<Pokemon> MoveBoxPokemon() const {
+        return m_LearnMoveTarget ? m_LearnMoveTarget : m_PlayerPokemon;
+    }
+    bool m_LearnMoveChoosing = false;
+    bool m_AwaitingAck       = false;   // last line shown, waiting for Z
+    bool m_EvolutionChecked  = false;
+    std::string m_PendingBall;
 
     // ── Intro animation ───────────────────────────────────────────────────
     std::shared_ptr<Util::Image> m_EnemyFrame1;

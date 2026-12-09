@@ -14,7 +14,7 @@
   "Screech": { "type": "NORMAL", "category": "STATUS", "power": 0, "accuracy": 85, "pp": 40, "animation_key": "" },
   "Wrap": { "type": "NORMAL", "category": "PHYSICAL", "power": 15, "accuracy": 90, "pp": 20, "animation_key": "Move:TACKLE" },
   "Leer": { "type": "NORMAL", "category": "STATUS", "power": 0, "accuracy": 100, "pp": 30, "animation_key": "" },
-  "Glare": { "type": "NORMAL", "category": "STATUS", "power": 0, "accuracy": 100, "pp": 30, "animation_key": "" },
+  "Glare": { "type": "NORMAL", "category": "STATUS", "power": 0, "accuracy": 100, "pp": 30, "animation_key": "", "effect": "PARALYSIS", "effectChance": 100 },
   "Fury Attack": { "type": "NORMAL", "category": "PHYSICAL", "power": 15, "accuracy": 85, "pp": 20, "animation_key": "Move:TACKLE" },
   "Super Fang": { "type": "NORMAL", "category": "PHYSICAL", "power": 0, "accuracy": 90, "pp": 10, "animation_key": "Move:TACKLE" },
   "Double-Edge": { "type": "NORMAL", "category": "PHYSICAL", "power": 120, "accuracy": 100, "pp": 15, "animation_key": "Move:TACKLE" },
@@ -26,11 +26,11 @@
   "Metronome": { "type": "NORMAL", "category": "STATUS", "power": 0, "accuracy": 0, "pp": 10, "animation_key": "" },
   "Flail": { "type": "NORMAL", "category": "PHYSICAL", "power": 0, "accuracy": 100, "pp": 15, "animation_key": "Move:TACKLE" },
 
-  "Ember": { "type": "FIRE", "category": "SPECIAL", "power": 40, "accuracy": 100, "pp": 25, "animation_key": "Move:EMBER" },
-  "Flamethrower": { "type": "FIRE", "category": "SPECIAL", "power": 90, "accuracy": 100, "pp": 15, "animation_key": "Move:EMBER" },
-  "Fire Blast": { "type": "FIRE", "category": "SPECIAL", "power": 110, "accuracy": 85, "pp": 5, "animation_key": "Move:EMBER" },
+  "Ember": { "type": "FIRE", "category": "SPECIAL", "power": 40, "accuracy": 100, "pp": 25, "animation_key": "Move:EMBER", "effect": "BURN", "effectChance": 10 },
+  "Flamethrower": { "type": "FIRE", "category": "SPECIAL", "power": 90, "accuracy": 100, "pp": 15, "animation_key": "Move:EMBER", "effect": "BURN", "effectChance": 10 },
+  "Fire Blast": { "type": "FIRE", "category": "SPECIAL", "power": 110, "accuracy": 85, "pp": 5, "animation_key": "Move:EMBER", "effect": "BURN", "effectChance": 10 },
   "Fire Spin": { "type": "FIRE", "category": "SPECIAL", "power": 35, "accuracy": 85, "pp": 15, "animation_key": "Move:EMBER" },
-  "Flame Wheel": { "type": "FIRE", "category": "PHYSICAL", "power": 60, "accuracy": 100, "pp": 25, "animation_key": "Move:EMBER" },
+  "Flame Wheel": { "type": "FIRE", "category": "PHYSICAL", "power": 60, "accuracy": 100, "pp": 25, "animation_key": "Move:EMBER", "effect": "BURN", "effectChance": 10 },
 
   "Water Gun": { "type": "WATER", "category": "SPECIAL", "power": 40, "accuracy": 100, "pp": 25, "animation_key": "Move:WATERGUN" },
   "Surf": { "type": "WATER", "category": "SPECIAL", "power": 90, "accuracy": 100, "pp": 15, "animation_key": "Move:WATERGUN" },
@@ -44,12 +44,12 @@
   "Solar Beam": { "type": "GRASS", "category": "SPECIAL", "power": 120, "accuracy": 100, "pp": 10, "animation_key": "Move:VINE_WHIP" },
   "Leech Seed": { "type": "GRASS", "category": "STATUS", "power": 0, "accuracy": 90, "pp": 10, "animation_key": "" },
   "Petal Dance": { "type": "GRASS", "category": "SPECIAL", "power": 120, "accuracy": 100, "pp": 10, "animation_key": "Move:VINE_WHIP" },
-  "Stun Spore": { "type": "GRASS", "category": "STATUS", "power": 0, "accuracy": 75, "pp": 30, "animation_key": "" },
+  "Stun Spore": { "type": "GRASS", "category": "STATUS", "power": 0, "accuracy": 75, "pp": 30, "animation_key": "", "effect": "PARALYSIS", "effectChance": 100 },
   "Absorb": { "type": "GRASS", "category": "SPECIAL", "power": 20, "accuracy": 100, "pp": 25, "animation_key": "Move:VINE_WHIP" },
   "Synthesis": { "type": "GRASS", "category": "STATUS", "power": 0, "accuracy": 0, "pp": 5, "animation_key": "" },
 
-  "Thunder Shock": { "type": "ELECTRIC", "category": "SPECIAL", "power": 40, "accuracy": 100, "pp": 30, "animation_key": "Move:THUNDERSHOCK" },
-  "Thunderbolt": { "type": "ELECTRIC", "category": "SPECIAL", "power": 90, "accuracy": 100, "pp": 15, "animation_key": "Move:THUNDERSHOCK" },
+  "Thunder Shock": { "type": "ELECTRIC", "category": "SPECIAL", "power": 40, "accuracy": 100, "pp": 30, "animation_key": "Move:THUNDERSHOCK", "effect": "PARALYSIS", "effectChance": 10 },
+  "Thunderbolt": { "type": "ELECTRIC", "category": "SPECIAL", "power": 90, "accuracy": 100, "pp": 15, "animation_key": "Move:THUNDERSHOCK", "effect": "PARALYSIS", "effectChance": 10 },
 
   "Confusion": { "type": "PSYCHIC", "category": "SPECIAL", "power": 50, "accuracy": 100, "pp": 25, "animation_key": "Move:TACKLE" },
   "Psychic": { "type": "PSYCHIC", "category": "SPECIAL", "power": 90, "accuracy": 100, "pp": 10, "animation_key": "Move:TACKLE" },
@@ -64,7 +64,7 @@
   "Rock Throw": { "type": "ROCK", "category": "PHYSICAL", "power": 50, "accuracy": 90, "pp": 15, "animation_key": "Move:TACKLE" },
   "Rock Slide": { "type": "ROCK", "category": "PHYSICAL", "power": 75, "accuracy": 90, "pp": 10, "animation_key": "Move:TACKLE" },
 
-  "Poison Sting": { "type": "POISON", "category": "PHYSICAL", "power": 15, "accuracy": 100, "pp": 35, "animation_key": "Move:TACKLE" },
+  "Poison Sting": { "type": "POISON", "category": "PHYSICAL", "power": 15, "accuracy": 100, "pp": 35, "animation_key": "Move:TACKLE", "effect": "POISON", "effectChance": 30 },
   "Acid": { "type": "POISON", "category": "SPECIAL", "power": 40, "accuracy": 100, "pp": 30, "animation_key": "Move:TACKLE" },
 
   "Bite": { "type": "DARK", "category": "PHYSICAL", "power": 60, "accuracy": 100, "pp": 25, "animation_key": "Move:TACKLE" },
@@ -78,10 +78,31 @@
   "Dragon Rage": { "type": "DRAGON", "category": "SPECIAL", "power": 0, "accuracy": 100, "pp": 10, "animation_key": "Move:TACKLE" },
 
   "Pin Missile": { "type": "BUG", "category": "PHYSICAL", "power": 25, "accuracy": 95, "pp": 20, "animation_key": "Move:TACKLE" },
-  "Twineedle": { "type": "BUG", "category": "PHYSICAL", "power": 25, "accuracy": 100, "pp": 20, "animation_key": "Move:TACKLE" },
+  "Twineedle": { "type": "BUG", "category": "PHYSICAL", "power": 25, "accuracy": 100, "pp": 20, "animation_key": "Move:TACKLE", "effect": "POISON", "effectChance": 20 },
 
   "Confuse Ray": { "type": "GHOST", "category": "STATUS", "power": 0, "accuracy": 100, "pp": 10, "animation_key": "" },
 
   "Sweet Kiss": { "type": "FAIRY", "category": "STATUS", "power": 0, "accuracy": 75, "pp": 10, "animation_key": "" },
-  "Charm": { "type": "FAIRY", "category": "STATUS", "power": 0, "accuracy": 100, "pp": 20, "animation_key": "" }
+  "Charm": { "type": "FAIRY", "category": "STATUS", "power": 0, "accuracy": 100, "pp": 20, "animation_key": "" },
+
+  "Poison Powder": { "type": "POISON", "category": "STATUS", "power": 0, "accuracy": 75, "pp": 35, "animation_key": "", "effect": "POISON", "effectChance": 100 },
+  "Poison Gas": { "type": "POISON", "category": "STATUS", "power": 0, "accuracy": 90, "pp": 40, "animation_key": "", "effect": "POISON", "effectChance": 100 },
+  "Sleep Powder": { "type": "GRASS", "category": "STATUS", "power": 0, "accuracy": 75, "pp": 15, "animation_key": "", "effect": "SLEEP", "effectChance": 100 },
+  "Spore": { "type": "GRASS", "category": "STATUS", "power": 0, "accuracy": 100, "pp": 15, "animation_key": "", "effect": "SLEEP", "effectChance": 100 },
+  "Hypnosis": { "type": "PSYCHIC", "category": "STATUS", "power": 0, "accuracy": 60, "pp": 20, "animation_key": "", "effect": "SLEEP", "effectChance": 100 },
+  "Sing": { "type": "NORMAL", "category": "STATUS", "power": 0, "accuracy": 55, "pp": 15, "animation_key": "", "effect": "SLEEP", "effectChance": 100 },
+  "Lovely Kiss": { "type": "NORMAL", "category": "STATUS", "power": 0, "accuracy": 75, "pp": 10, "animation_key": "", "effect": "SLEEP", "effectChance": 100 },
+  "Thunder Wave": { "type": "ELECTRIC", "category": "STATUS", "power": 0, "accuracy": 90, "pp": 20, "animation_key": "", "effect": "PARALYSIS", "effectChance": 100 },
+  "Lick": { "type": "GHOST", "category": "PHYSICAL", "power": 30, "accuracy": 100, "pp": 30, "animation_key": "", "effect": "PARALYSIS", "effectChance": 30 },
+  "Body Slam": { "type": "NORMAL", "category": "PHYSICAL", "power": 85, "accuracy": 100, "pp": 15, "animation_key": "", "effect": "PARALYSIS", "effectChance": 30 },
+  "Thunder": { "type": "ELECTRIC", "category": "SPECIAL", "power": 110, "accuracy": 70, "pp": 10, "animation_key": "", "effect": "PARALYSIS", "effectChance": 30 },
+  "Thunder Punch": { "type": "ELECTRIC", "category": "PHYSICAL", "power": 75, "accuracy": 100, "pp": 15, "animation_key": "", "effect": "PARALYSIS", "effectChance": 10 },
+  "Sludge": { "type": "POISON", "category": "SPECIAL", "power": 65, "accuracy": 100, "pp": 20, "animation_key": "", "effect": "POISON", "effectChance": 30 },
+  "Smog": { "type": "POISON", "category": "SPECIAL", "power": 30, "accuracy": 70, "pp": 20, "animation_key": "", "effect": "POISON", "effectChance": 40 },
+  "Fire Punch": { "type": "FIRE", "category": "PHYSICAL", "power": 75, "accuracy": 100, "pp": 15, "animation_key": "", "effect": "BURN", "effectChance": 10 },
+  "Ice Beam": { "type": "ICE", "category": "SPECIAL", "power": 90, "accuracy": 100, "pp": 10, "animation_key": "", "effect": "FREEZE", "effectChance": 10 },
+  "Blizzard": { "type": "ICE", "category": "SPECIAL", "power": 110, "accuracy": 70, "pp": 5, "animation_key": "", "effect": "FREEZE", "effectChance": 10 },
+  "Powder Snow": { "type": "ICE", "category": "SPECIAL", "power": 40, "accuracy": 100, "pp": 25, "animation_key": "", "effect": "FREEZE", "effectChance": 10 },
+  "Ice Punch": { "type": "ICE", "category": "PHYSICAL", "power": 75, "accuracy": 100, "pp": 15, "animation_key": "", "effect": "FREEZE", "effectChance": 10 },
+  "Struggle": { "type": "NORMAL", "category": "PHYSICAL", "power": 50, "accuracy": 0, "pp": 1, "animation_key": "" }
 }

@@ -26,6 +26,9 @@ set(SRC_FILES
     ItemDatabase.cpp
     ItemHelper.cpp
     TitleScreen.cpp
+    PCMenu.cpp
+    GameSettings.cpp
+    SettingsMenu.cpp
 
 
 
@@ -62,6 +65,9 @@ set(INCLUDE_FILES
     ItemDatabase.hpp
     ItemHelper.hpp
     TitleScreen.hpp
+    PCMenu.hpp
+    GameSettings.hpp
+    SettingsMenu.hpp
 )
 
 set(TEST_FILES

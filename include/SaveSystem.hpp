@@ -1,7 +1,8 @@
 #pragma once
 #include "GameFlags.hpp"
 #include "Item.hpp"
-#include "Pokemon.hpp" 
+#include "Pokemon.hpp"
+#include "PokemonDatabase.hpp"
 #include "Util/Logger.hpp"
 #include <fstream>
 #include <string>
@@ -29,6 +30,7 @@ namespace SaveSystem {
         std::unordered_map<std::string, InventoryData> inventory;
         std::unordered_set<std::string> lootedItems;
         std::vector<std::shared_ptr<Pokemon>> party;
+        std::vector<std::shared_ptr<Pokemon>> pcBox;
 
         std::string lastHealMapPath;
         int lastHealX = -1;
@@ -56,6 +58,80 @@ namespace SaveSystem {
         if (storedPath.find("GENERATED_CAVE") == 0)
             return storedPath;
         return std::string(RESOURCE_DIR) + "/" + storedPath;
+    }
+
+    // ------------------------------------------------------------------
+    // Pokemon <-> JSON
+    // ------------------------------------------------------------------
+    inline json PokemonToJson(const Pokemon& p) {
+        json pkmnJson;
+        pkmnJson["name"]       = p.GetName();
+        pkmnJson["level"]      = p.GetLevel();
+        pkmnJson["currentHp"]  = p.GetCurrentHP();
+        pkmnJson["exp"]        = p.GetCurrentExp();
+        pkmnJson["status"]     = static_cast<int>(p.GetStatus());
+        pkmnJson["sleepTurns"] = p.GetSleepTurns();
+        pkmnJson["heldItem"]   = p.GetHeldItem();
+        pkmnJson["caughtBall"] = p.GetCaughtBall();
+
+        pkmnJson["moves"] = json::array();
+        const auto moves = p.GetMoves();
+        for (int i = 0; i < static_cast<int>(moves.size()); ++i) {
+            pkmnJson["moves"].push_back({ {"name", moves[i]}, {"pp", p.GetMovePP(i)} });
+        }
+
+        // Only needed for species that are missing from pokemon.json.
+        pkmnJson["type1"]     = static_cast<int>(p.GetType1());
+        pkmnJson["type2"]     = static_cast<int>(p.GetType2());
+        pkmnJson["maxHp"]     = p.GetMaxHP();
+        pkmnJson["atk"]       = p.GetAttack();
+        pkmnJson["def"]       = p.GetDefense();
+        pkmnJson["spa"]       = p.GetSpecialAttack();
+        pkmnJson["spd"]       = p.GetSpecialDefense();
+        pkmnJson["spe"]       = p.GetSpeed();
+        pkmnJson["catchRate"] = p.GetCatchRate();
+        return pkmnJson;
+    }
+
+    inline std::shared_ptr<Pokemon> PokemonFromJson(const json& pkmnJson) {
+        std::string name = pkmnJson.value("name", "Unknown");
+        int lvl          = pkmnJson.value("level", 1);
+
+        // Rebuild from species data so stats follow the level formula.
+        auto pkmn = PokemonDatabase::CreatePokemon(name, lvl);
+        if (!pkmn) {
+            // Unknown species: fall back to the stats stored in the save.
+            int mhp = pkmnJson.value("maxHp", 10);
+            pkmn = std::make_shared<Pokemon>(
+                name, lvl,
+                static_cast<PokemonType>(pkmnJson.value("type1", 0)),
+                static_cast<PokemonType>(pkmnJson.value("type2", 0)),
+                mhp, pkmnJson.value("atk", 5), pkmnJson.value("def", 5),
+                pkmnJson.value("spa", 5), pkmnJson.value("spd", 5),
+                pkmnJson.value("spe", 5), pkmnJson.value("catchRate", 45));
+        }
+
+        pkmn->SetCurrentHP(pkmnJson.value("currentHp", pkmn->GetMaxHP()));
+        pkmn->SetCurrentExp(pkmnJson.value("exp", 0));
+        pkmn->SetStatus(static_cast<StatusCondition>(pkmnJson.value("status", 0)));
+        pkmn->SetSleepTurns(pkmnJson.value("sleepTurns", 0));
+        pkmn->SetHeldItem(pkmnJson.value("heldItem", ""));
+        pkmn->SetCaughtBall(pkmnJson.value("caughtBall", ""));
+
+        if (pkmnJson.contains("moves")) {
+            pkmn->ClearMoves();
+            for (const auto& move : pkmnJson["moves"]) {
+                if (move.is_string()) {                 // old saves: just the name
+                    pkmn->LearnMove(move.get<std::string>());
+                } else {
+                    std::string moveName = move.value("name", "");
+                    if (moveName.empty() || !pkmn->LearnMove(moveName)) continue;
+                    int slot = static_cast<int>(pkmn->GetMoves().size()) - 1;
+                    pkmn->SetMovePP(slot, move.value("pp", pkmn->GetMoveMaxPP(slot)));
+                }
+            }
+        }
+        return pkmn;
     }
 
     // ------------------------------------------------------------------
@@ -90,24 +166,12 @@ namespace SaveSystem {
         }
 
         j["party"] = json::array();
-        for (const auto& p : state.party) {
-            json pkmnJson;
-            pkmnJson["name"]      = p->GetName();
-            pkmnJson["level"]     = p->GetLevel();
-            pkmnJson["type1"]     = static_cast<int>(p->GetType1());
-            pkmnJson["type2"]     = static_cast<int>(p->GetType2());
-            pkmnJson["maxHp"]     = p->GetMaxHP();
-            pkmnJson["currentHp"] = p->GetCurrentHP();
-            pkmnJson["atk"]       = p->GetAttack();
-            pkmnJson["def"]       = p->GetDefense();
-            pkmnJson["spa"]       = p->GetSpecialAttack();
-            pkmnJson["spd"]       = p->GetSpecialDefense();
-            pkmnJson["spe"]       = p->GetSpeed();
-            pkmnJson["exp"]       = p->GetCurrentExp();
-            pkmnJson["catchRate"] = p->GetCatchRate();
-            pkmnJson["moves"]     = p->GetMoves();
-            j["party"].push_back(pkmnJson);
-        }
+        for (const auto& p : state.party)
+            if (p) j["party"].push_back(PokemonToJson(*p));
+
+        j["pcBox"] = json::array();
+        for (const auto& p : state.pcBox)
+            if (p) j["pcBox"].push_back(PokemonToJson(*p));
 
         std::ofstream outFile(path);
         if (outFile.is_open()) {
@@ -164,30 +228,13 @@ namespace SaveSystem {
         }
 
         if (j.contains("party")) {
-            for (const auto& pkmnJson : j["party"]) {
-                std::string name  = pkmnJson.value("name", "Unknown");
-                int  lvl          = pkmnJson.value("level", 1);
-                auto t1           = static_cast<PokemonType>(pkmnJson.value("type1", 0));
-                auto t2           = static_cast<PokemonType>(pkmnJson.value("type2", 0));
-                int  mhp          = pkmnJson.value("maxHp", 10);
-                int  atk          = pkmnJson.value("atk", 5);
-                int  def          = pkmnJson.value("def", 5);
-                int  spa          = pkmnJson.value("spa", 5);
-                int  spd          = pkmnJson.value("spd", 5);
-                int  spe          = pkmnJson.value("spe", 5);
-                int  catchRate    = pkmnJson.value("catchRate", 45);
+            for (const auto& pkmnJson : j["party"])
+                outState.party.push_back(PokemonFromJson(pkmnJson));
+        }
 
-                auto pkmn = std::make_shared<Pokemon>(
-                    name, lvl, t1, t2, mhp, atk, def, spa, spd, spe, catchRate);
-                pkmn->SetCurrentHP(pkmnJson.value("currentHp", mhp));
-                pkmn->SetCurrentExp(pkmnJson.value("exp", 0));
-
-                if (pkmnJson.contains("moves"))
-                    for (const auto& move : pkmnJson["moves"])
-                        pkmn->LearnMove(move.get<std::string>());
-
-                outState.party.push_back(pkmn);
-            }
+        if (j.contains("pcBox")) {
+            for (const auto& pkmnJson : j["pcBox"])
+                outState.pcBox.push_back(PokemonFromJson(pkmnJson));
         }
 
         return true;

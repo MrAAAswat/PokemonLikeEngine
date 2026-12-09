@@ -41,6 +41,7 @@ struct PropProperties {
     float visualOffsetY = 0.0f; 
     PropAnimMode animMode = PropAnimMode::STATIC;  
     int animFrameDelay = 8; 
+    std::string interaction;   // e.g. "POKEMON_PC"; empty if none
 };
 
 struct PatrolPoint {
@@ -102,6 +103,8 @@ public:
     Map(); 
     void WarpTo(int gridX, int gridY);
     int GetPropType(int gridX, int gridY);
+    // The "interaction" field of the prop at this tile in props.json, or "".
+    std::string GetPropInteraction(int gridX, int gridY);
     void Move(float dx, float dy);
     void Draw(); 
     bool IsWalkable(int x, int y);

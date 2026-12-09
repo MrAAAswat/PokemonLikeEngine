@@ -23,6 +23,8 @@ int main(int, char**) {
             case App::State::INVENTORY_MENU:
             case App::State::BATTLE:
             case App::State::SHOP:
+            case App::State::PC:
+            case App::State::SETTINGS:
             case App::State::TITLE:
                 app.Update();
                 break;

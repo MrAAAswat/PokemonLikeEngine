@@ -13,6 +13,7 @@ public:
         POKEMON,
         BAG,
         SAVE,
+        SETTINGS,
         EXIT,
         CANCEL
     };
@@ -59,6 +60,7 @@ private:
         {"POKEMON", Option::POKEMON},
         {"BAG",     Option::BAG},
         {"SAVE",    Option::SAVE},
+        {"SETTINGS", Option::SETTINGS},
         {"EXIT",    Option::EXIT}
     };
 

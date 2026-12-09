@@ -18,7 +18,11 @@
 #include "MapGenerator.hpp"
 #include "BattleAnimation.hpp"
 #include "ItemDatabase.hpp"
+#include "ItemHelper.hpp"
+#include "BattleManager.hpp"
+#include <sstream>
 #include "TitleScreen.hpp"
+#include "GameSettings.hpp"
 
 const std::string RES      = std::string(RESOURCE_DIR);
 const std::string MAP_DIR  = RES + "/maps/";
@@ -62,11 +66,17 @@ void App::Update() {
         case State::DIALOGUE:         ProcessDialogueState();       break;
         case State::START_MENU:       ProcessStartMenuState();      break;
         case State::TITLE:            ProcessTitleState();          break;
-        case State::INVENTORY_MENU:   m_InventoryMenu->Update();    break;
+        case State::INVENTORY_MENU:   ProcessInventoryMenuState();  break;
         case State::POKEMON_MENU:     ProcessPokemonMenuState();    break;
         case State::UPDATE:           ProcessOverworldUpdateState(); break;
         case State::BATTLE:           ProcessBattleState();         break;
         case State::SHOP:             ProcessShopState();           break;
+        case State::PC:
+            if (m_PCMenu->Update()) m_CurrentState = State::UPDATE;
+            break;
+        case State::SETTINGS:
+            if (m_SettingsMenu->Update()) ReturnToStartMenu();
+            break;
         case State::END:              break;
     }
 
@@ -121,7 +131,9 @@ void App::InitSystems() {
 
     m_BGM = std::make_shared<Util::BGM>(RES + "/audio/bgm/Route 1.mp3");
     m_CurrentBGMPath = "";
-    m_BGM->SetVolume(64); // 0-128
+    GameSettings::Load();   // restores + applies the saved volume
+
+    m_SettingsMenu = std::make_shared<SettingsMenu>(m_Renderer);
 
     m_BattleUI = std::make_shared<BattleUI>(m_Renderer);  
     
@@ -193,6 +205,7 @@ void App::InitGameLoad(int slot) {
         for (const auto& pkmn : loadedState.party) {
             m_Character->AddPokemon(pkmn);
         }
+        m_Character->GetPCBox() = loadedState.pcBox;
         m_LastHealMapPath = loadedState.lastHealMapPath;
         m_LastHealX       = loadedState.lastHealX;
         m_LastHealY       = loadedState.lastHealY;
@@ -233,6 +246,7 @@ void App::InitUI() {
     m_Renderer->AddChild(m_DialogueBoxUI);
     m_Renderer->AddChild(m_DialogueUI);
     m_ShopMenu = std::make_shared<ShopMenu>(m_Renderer);
+    m_PCMenu = std::make_shared<PCMenu>(m_Renderer);
 }
 
 void App::PerformQuickSave() {
@@ -265,6 +279,7 @@ void App::PerformQuickSave() {
     current.inventory       = m_Character->GetInventory();
     current.lootedItems     = GameConfig::LootedItems;
     current.party           = m_Character->GetParty();
+    current.pcBox           = m_Character->GetPCBox();
     current.lastHealMapPath = m_LastHealMapPath;
     current.lastHealX       = m_LastHealX;
     current.lastHealY       = m_LastHealY;
@@ -321,10 +336,7 @@ void App::ProcessBattleState() {
         if (allFainted) {
             // Heal the entire party
             for (auto& p : m_Character->GetParty()) {
-                if (p) {
-                    p->SetCurrentHP(p->GetMaxHP());
-                    // Future: clear any status conditions here
-                }
+                if (p) p->FullRestore();   // HP, PP and status
             }
 
             // Teleport to the last healing centre (or default starter house)
@@ -379,24 +391,21 @@ void App::ProcessStartMenuState() {
 
         case StartMenu::Option::BAG: {
             LOG_TRACE("Selected: BAG");
-            m_CurrentState = State::INVENTORY_MENU;
             m_StartMenu->SetVisible(false);
-
-            std::map<ItemCategory, std::vector<std::pair<std::string, int>>> sorted;
-            sorted[ItemCategory::GENERAL]    = {};
-            sorted[ItemCategory::POKEBALLS]  = {};
-            sorted[ItemCategory::KEY_ITEMS]  = {};
-
-            for (const auto& [itemName, invData] : m_Character->GetInventory()) {
-                sorted[invData.category].push_back({itemName, invData.quantity});
-            }
-            m_InventoryMenu->Show(sorted);
+            OpenBag();
             break;
         }
 
         case StartMenu::Option::SAVE: {
             PerformQuickSave();
             CloseAllMenus();
+            break;
+        }
+
+        case StartMenu::Option::SETTINGS: {
+            m_StartMenu->SetVisible(false);
+            m_SettingsMenu->Open();
+            m_CurrentState = State::SETTINGS;
             break;
         }
 
@@ -417,6 +426,14 @@ void App::ProcessStartMenuState() {
 }
 
 void App::ProcessPokemonMenuState() {
+    // Choosing who gets an item from the overworld bag
+    if (!m_PendingFieldItem.empty()) {
+        if (m_PokemonMenu->Update() && m_PokemonMenu->IsActionSelected()) {
+            UseFieldItem(m_PokemonMenu->GetSelectedIndex());
+        }
+        return;
+    }
+
     if (m_PokemonMenu->Update()) {
 
         // 1. Returning from PREVIEW
@@ -492,6 +509,13 @@ void App::ProcessOverworldUpdateState() {
 void App::HandleOverworldInteraction(int checkX, int checkY) {
     auto targetNPC = m_Map->GetNPCAt(checkX, checkY);
     
+    if (!targetNPC && m_Map->GetPropInteraction(checkX, checkY) == "POKEMON_PC") {
+        m_Character->StopMoving();
+        m_PCMenu->Show(m_Character);
+        m_CurrentState = State::PC;
+        return;
+    }
+
     if (!targetNPC) {
         int propID = m_Map->GetPropType(checkX, checkY); 
         if (propID == 24) {
@@ -619,7 +643,12 @@ void App::HandleGlobalShortcuts() {
         }
     }
     if (Util::Input::IsKeyDown(Util::Keycode::X) || Util::Input::IsKeyDown(Util::Keycode::ESCAPE)) {
-        if (m_CurrentState == State::POKEMON_MENU || m_CurrentState == State::INVENTORY_MENU) {
+        if (m_CurrentState == State::POKEMON_MENU && !m_PendingFieldItem.empty()) {
+            // Cancelled choosing a target: back to the bag
+            m_PendingFieldItem.clear();
+            m_PokemonMenu->Hide();
+            OpenBag();
+        } else if (m_CurrentState == State::POKEMON_MENU || m_CurrentState == State::INVENTORY_MENU) {
             ReturnToStartMenu();
         }
     }
@@ -633,6 +662,7 @@ void App::OpenStartMenu() {
 }
 
 void App::CloseAllMenus() {
+    m_PendingFieldItem.clear();
     m_StartMenu->SetVisible(false);
     if (m_PokemonMenu) m_PokemonMenu->Hide();
     if (m_InventoryMenu) m_InventoryMenu->Hide();
@@ -640,6 +670,7 @@ void App::CloseAllMenus() {
 }
 
 void App::ReturnToStartMenu() {
+    m_PendingFieldItem.clear();
     if (m_PokemonMenu) m_PokemonMenu->Hide();
     if (m_InventoryMenu) m_InventoryMenu->Hide();
     m_StartMenu->SetVisible(true);
@@ -787,14 +818,18 @@ void App::ProcessDialogueState() {
         return; // Block normal dialogue Z-advance while the prompt is active
     }
 
+    // Overworld "forget a move?" prompt takes all input while it is open
+    if (m_FieldLearn.active) {
+        ProcessFieldLearnPrompt();
+        return;
+    }
+
     if (!Util::Input::IsKeyDown(Util::Keycode::Z)) return;
 
     if (!m_CurrentDialogueLines.empty() &&
         m_CurrentDialogueIndex < m_CurrentDialogueLines.size() - 1) {
         m_CurrentDialogueIndex++;
-        m_DialogueText->SetText(m_CurrentDialogueLines[m_CurrentDialogueIndex]);
-        float textHalfWidth = m_DialogueText->GetSize().x / 2.0f;
-        m_DialogueUI->m_Transform.translation.x = -600.0f + textHalfWidth;
+        ShowDialogueLine();
         return;
     }
 
@@ -836,7 +871,7 @@ void App::ProcessDialogueState() {
 
         case NPCAction::HEAL: {
             for (auto& pokemon : m_Character->GetParty())
-                if (pokemon) pokemon->SetCurrentHP(pokemon->GetMaxHP());
+                if (pokemon) pokemon->FullRestore();   // HP, PP and status
             m_LastHealMapPath = m_Map->GetCurrentLevelPath();
             m_LastHealX       = m_Character->GetGridX();
             m_LastHealY       = m_Character->GetGridY();
@@ -924,24 +959,19 @@ void App::ProcessDialogueState() {
 
         case NPCAction::SELECT_STARTER: {
             if (!data.empty() && !GameFlags::Get("chosen_starter")) {
+                // Starters come from pokemon.json like every other Pokemon,
+                // so their stats follow the level formula.
                 std::shared_ptr<Pokemon> preview = nullptr;
-                if (data == "Bulbasaur") {
-                    preview = std::make_shared<Pokemon>("Bulbasaur", 5, PokemonType::GRASS, PokemonType::POISON, 45, 49, 49, 65, 65, 45, 45);
-                    preview->LearnMove("Tackle");
-                    preview->LearnMove("Growl");
-                } else if (data == "Charmander") {
-                    preview = std::make_shared<Pokemon>("Charmander", 5, PokemonType::FIRE, PokemonType::NONE, 39, 52, 43, 60, 50, 65, 45);
-                    preview->LearnMove("Scratch");
-                    preview->LearnMove("Growl");
-                } else if (data == "Squirtle") {
-                    preview = std::make_shared<Pokemon>("Squirtle", 5, PokemonType::WATER, PokemonType::NONE, 44, 48, 65, 50, 64, 43, 43);
-                    preview->LearnMove("Tackle");
-                    preview->LearnMove("Tail Whip");
+                if (data == "Bulbasaur" || data == "Charmander" || data == "Squirtle") {
+                    preview = PokemonDatabase::CreatePokemon(data, 5);
                 }
                 else if (data == "Gengar") {
-                    preview = std::make_shared<Pokemon>("Gengar", 30, PokemonType::GHOST, PokemonType::NONE, 244, 248, 265, 250, 264, 243, 243);
-                    preview->LearnMove("Thunderbolt");
-                    preview->LearnMove("Flamethrower");
+                    preview = PokemonDatabase::CreatePokemon("Gengar", 30);
+                    if (preview) {
+                        preview->ClearMoves();
+                        preview->LearnMove("Thunderbolt");
+                        preview->LearnMove("Flamethrower");
+                    }
                 }
 
                 if (preview) {
@@ -1035,12 +1065,15 @@ void App::ProcessDialogueState() {
                     m_Character->SpendMoney(price);
                     m_Character->RemoveItem(bestBall, 1);
                     auto pkmn = PokemonDatabase::CreatePokemon(species, 50);
-                    if (m_Character->AddPokemon(pkmn)) {
-                        feedback = { "Transaction complete!", "Received " + species + "! It was placed in your party." };
-                    } else {
-                        feedback = { "Your party is full! Come back later." };
+                    if (pkmn) pkmn->SetCaughtBall(bestBall);
+                    if (!pkmn) {
+                        feedback = { "Something went wrong. Come back later." };
                         m_Character->AddMoney(price);
                         m_Character->AddItem(bestBall, ItemCategory::POKEBALLS, 1);
+                    } else if (m_Character->ReceivePokemon(pkmn)) {
+                        feedback = { "Transaction complete!", "Received " + species + "! It was placed in your party." };
+                    } else {
+                        feedback = { "Transaction complete!", "Your party is full, so " + species + " was sent to the PC." };
                     }
                 }
             }
@@ -1066,7 +1099,17 @@ void App::ProcessDialogueState() {
 
 
 void App::ProcessTitleState() {
+    if (m_SettingsMenu->IsOpen()) {
+        m_SettingsMenu->Update();
+        return;
+    }
+
     m_TitleScreen->Update();
+
+    if (m_TitleScreen->IsSettingsRequested()) {
+        m_SettingsMenu->Open();
+        return;
+    }
 
     if (!m_TitleScreen->IsConfirmed()) return;
 
@@ -1094,7 +1137,7 @@ void App::PlayBGM(const std::string& path, bool loop) {
     // Construct a fresh BGM object instead of reusing LoadMedia,
     // which goes through the potentially-poisoned AssetStore cache
     m_BGM = std::make_shared<Util::BGM>(path);
-    m_BGM->SetVolume(64);
+    GameSettings::ApplyVolume();
     m_BGM->FadeIn(500, loop ? -1 : 0);
 
     const char* err = Mix_GetError();
@@ -1164,4 +1207,184 @@ std::string App::GetMapBGM(const std::string& mapPath) {
     }
     
     return RES + "/audio/bgm/Route 1.mp3"; 
+}
+// ==========================================
+// OVERWORLD ITEM USE (bag -> Pokemon -> result)
+// ==========================================
+
+void App::OpenBag() {
+    std::map<ItemCategory, std::vector<std::pair<std::string, int>>> sorted;
+    sorted[ItemCategory::GENERAL]    = {};
+    sorted[ItemCategory::POKEBALLS]  = {};
+    sorted[ItemCategory::KEY_ITEMS]  = {};
+
+    for (const auto& [itemName, invData] : m_Character->GetInventory()) {
+        sorted[invData.category].push_back({itemName, invData.quantity});
+    }
+    m_InventoryMenu->Show(sorted, ItemDatabase::GetProperties);
+    m_CurrentState = State::INVENTORY_MENU;
+}
+
+void App::ProcessInventoryMenuState() {
+    if (Util::Input::IsKeyDown(Util::Keycode::Z)) {
+        const std::string item = m_InventoryMenu->GetSelectedItem();
+        // Only items with a field effect in items.json (heal, cure, level up)
+        if (!item.empty() && ItemDatabase::IsUsableOutsideBattle(item) && !m_Character->GetParty().empty()) {
+            m_PendingFieldItem = item;
+            m_InventoryMenu->Hide();
+            m_PokemonMenu->Show(m_Character->GetParty());
+            m_CurrentState = State::POKEMON_MENU;
+        }
+        return;
+    }
+    m_InventoryMenu->Update();
+}
+
+void App::UseFieldItem(int partyIndex) {
+    auto& party = m_Character->GetParty();
+    const std::string item = m_PendingFieldItem;
+    m_PendingFieldItem.clear();
+    m_PokemonMenu->Hide();
+
+    if (partyIndex < 0 || partyIndex >= static_cast<int>(party.size()) || !party[partyIndex]) {
+        OpenBag();
+        return;
+    }
+    std::shared_ptr<Pokemon> target = party[partyIndex];
+
+    ItemHelper::UseResult used = ItemHelper::ApplyEffect(m_Character, target, item);
+    std::vector<std::string> lines = { used.message };
+
+    if (used.success && !used.levelsGained.empty()) {
+        // Same level-up text and move learning as in battle.
+        std::stringstream ss(BattleManager::LevelUpMessages(*target, used.levelsGained, partyIndex));
+        std::string line;
+        while (std::getline(ss, line, '\n')) {
+            if (line.empty() || line.rfind("[LEVEL_UP]", 0) == 0) continue;  // battle-only tag
+            lines.push_back(line);
+        }
+        // Evolve after any new moves are settled, like after a battle.
+        if (PokemonDatabase::GetEvolution(*target)) {
+            lines.push_back("[EVOLVE]" + std::to_string(partyIndex));
+        }
+    }
+    ShowDialogue(lines);
+}
+
+void App::ShowDialogue(const std::vector<std::string>& lines) {
+    if (lines.empty()) return;
+    m_ActiveNPC = nullptr;                 // plain message: no NPC action afterwards
+    m_StartMenu->SetVisible(false);
+    m_CurrentDialogueLines = lines;
+    m_CurrentDialogueIndex = 0;
+    m_DialogueBoxUI->SetVisible(true);
+    m_DialogueUI->SetVisible(true);
+    m_CurrentState = State::DIALOGUE;
+    ShowDialogueLine();
+}
+
+void App::SetDialogueText(const std::string& text) {
+    m_DialogueText->SetText(text);
+    float textHalfWidth = m_DialogueText->GetSize().x / 2.0f;
+    m_DialogueUI->m_Transform.translation.x = -600.0f + textHalfWidth;
+}
+
+void App::ShowDialogueLine() {
+    if (m_CurrentDialogueIndex >= m_CurrentDialogueLines.size()) return;
+    std::string& line = m_CurrentDialogueLines[m_CurrentDialogueIndex];
+    auto& party = m_Character->GetParty();
+
+    // "[LEARN_MOVE]<idx>|<move>": a party member wants a 5th move
+    if (line.rfind("[LEARN_MOVE]", 0) == 0) {
+        std::string payload = line.substr(std::string("[LEARN_MOVE]").size());
+        size_t bar = payload.find('|');
+        int idx = (bar == std::string::npos) ? -1 : std::atoi(payload.substr(0, bar).c_str());
+        if (idx >= 0 && idx < static_cast<int>(party.size()) && party[idx]) {
+            m_FieldLearn = {};
+            m_FieldLearn.active = true;
+            m_FieldLearn.target = party[idx];
+            m_FieldLearn.move   = payload.substr(bar + 1);
+            ShowFieldLearnPrompt();
+            return;
+        }
+        line = "...";   // malformed tag: show a harmless line instead
+    }
+
+    // "[EVOLVE]<idx>": evolve now and announce it
+    if (line.rfind("[EVOLVE]", 0) == 0) {
+        int idx = std::atoi(line.substr(std::string("[EVOLVE]").size()).c_str());
+        if (idx >= 0 && idx < static_cast<int>(party.size()) && party[idx]) {
+            auto& pkmn = party[idx];
+            std::string oldName = pkmn->GetName();
+            pkmn->ClearEvolutionCheck();
+            if (PokemonDatabase::Evolve(*pkmn)) {
+                line = "What? " + oldName + " is evolving!";
+                m_CurrentDialogueLines.insert(m_CurrentDialogueLines.begin() + m_CurrentDialogueIndex + 1,
+                    "Congratulations! Your " + oldName + " evolved into " + pkmn->GetName() + "!");
+            } else {
+                line = oldName + " looks happy.";
+            }
+        } else {
+            line = "...";
+        }
+    }
+
+    SetDialogueText(m_CurrentDialogueLines[m_CurrentDialogueIndex]);
+}
+
+void App::ShowFieldLearnPrompt() {
+    const auto& p = m_FieldLearn.target;
+    if (!m_FieldLearn.choosing) {
+        SetDialogueText(p->GetName() + " wants to learn " + m_FieldLearn.move + ",\n"
+                        "but it already knows 4 moves.\n"
+                        "Forget a move?  [Z] Yes  [X] No");
+        return;
+    }
+    auto moves = p->GetMoves();
+    auto cell = [&](int i) {
+        std::string name = (i < static_cast<int>(moves.size())) ? moves[i] : "-";
+        return std::string(i == m_FieldLearn.cursor ? "> " : "   ") + name;
+    };
+    SetDialogueText("Forget which move?  [Z] Forget  [X] Cancel\n" +
+                    cell(0) + "        " + cell(1) + "\n" +
+                    cell(2) + "        " + cell(3));
+}
+
+void App::ProcessFieldLearnPrompt() {
+    auto& prompt = m_FieldLearn;
+    const std::string name = prompt.target->GetName();
+    auto finish = [&](const std::string& text) {
+        prompt = {};
+        m_CurrentDialogueLines[m_CurrentDialogueIndex] = text;   // the result replaces the prompt line
+        SetDialogueText(text);
+    };
+
+    if (!prompt.choosing) {
+        if (Util::Input::IsKeyDown(Util::Keycode::Z)) {
+            prompt.choosing = true;
+            prompt.cursor = 0;
+            ShowFieldLearnPrompt();
+        } else if (Util::Input::IsKeyDown(Util::Keycode::X) || Util::Input::IsKeyDown(Util::Keycode::ESCAPE)) {
+            finish(name + " did not learn " + prompt.move + ".");
+        }
+        return;
+    }
+
+    const int count = static_cast<int>(prompt.target->GetMoves().size());
+    bool moved = false;
+    if (Util::Input::IsKeyDown(Util::Keycode::UP) || Util::Input::IsKeyDown(Util::Keycode::DOWN)) {
+        prompt.cursor = (prompt.cursor + 2) % 4;
+        moved = true;
+    } else if (Util::Input::IsKeyDown(Util::Keycode::LEFT) || Util::Input::IsKeyDown(Util::Keycode::RIGHT)) {
+        prompt.cursor += (prompt.cursor % 2 == 0) ? 1 : -1;
+        moved = true;
+    } else if (Util::Input::IsKeyDown(Util::Keycode::Z) && prompt.cursor < count) {
+        std::string forgotten = prompt.target->ReplaceMove(prompt.cursor, prompt.move);
+        finish("1, 2, and... Poof!\n" + name + " forgot " + forgotten + " and learned " + prompt.move + "!");
+        return;
+    } else if (Util::Input::IsKeyDown(Util::Keycode::X) || Util::Input::IsKeyDown(Util::Keycode::ESCAPE)) {
+        finish(name + " did not learn " + prompt.move + ".");
+        return;
+    }
+    if (moved) ShowFieldLearnPrompt();
 }

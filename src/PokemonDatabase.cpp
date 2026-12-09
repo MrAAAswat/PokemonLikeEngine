@@ -1,4 +1,5 @@
 #include "PokemonDatabase.hpp"
+#include "MoveDatabase.hpp"
 #include "Util/Logger.hpp"
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -59,6 +60,8 @@ void PokemonDatabase::Init() {
         species.baseSpeed   = sp["baseSpeed"];
         species.catchRate   = sp.value("catchRate", 45);
         species.baseExp     = sp.value("baseExp", 64);
+        species.evolvesTo   = sp.value("evolvesTo", "");
+        species.evolveLevel = sp.value("evolveLevel", 0);
 
         // Learnset
         if (sp.contains("moves")) {
@@ -84,6 +87,7 @@ std::shared_ptr<Pokemon> PokemonDatabase::CreatePokemon(const std::string& speci
     }
 
     const auto& data = it->second;
+    level = std::clamp(level, 1, Pokemon::MAX_LEVEL);
 
     auto pkmn = std::make_shared<Pokemon>(
         data.name, level, data.type1, data.type2,
@@ -91,15 +95,61 @@ std::shared_ptr<Pokemon> PokemonDatabase::CreatePokemon(const std::string& speci
         data.baseSpAtk, data.baseSpDef, data.baseSpeed,
         data.catchRate
     );
+    pkmn->SetBaseStats(data.GetBaseStats());   // scales stats to the level
 
-    // Teach moves that are available at this level
+    // Like the main series, a Pokemon knows the last 4 moves it could have
+    // learned by now. Moves missing from moves.json are skipped.
+    std::vector<std::string> known;
     for (const auto& [learnLevel, moveName] : data.levelUpMoves) {
-        if (learnLevel <= level) {
-            pkmn->LearnMove(moveName);
+        if (learnLevel > level) continue;
+        if (!MoveDatabase::HasMove(moveName)) {
+            LOG_WARN("{} learns '{}', which is not in moves.json. Skipped.", data.name, moveName);
+            continue;
         }
+        known.erase(std::remove(known.begin(), known.end(), moveName), known.end());
+        known.push_back(moveName);
+    }
+    size_t first = known.size() > Pokemon::MAX_MOVES ? known.size() - Pokemon::MAX_MOVES : 0;
+    for (size_t i = first; i < known.size(); ++i) {
+        pkmn->LearnMove(known[i]);
     }
 
     return pkmn;
+}
+
+std::vector<std::string> PokemonDatabase::GetMovesLearnedAt(const std::string& speciesName, int level) {
+    std::vector<std::string> result;
+    const PokemonSpeciesData* data = GetSpecies(speciesName);
+    if (!data) return result;
+    for (const auto& [learnLevel, moveName] : data->levelUpMoves) {
+        if (learnLevel == level && MoveDatabase::HasMove(moveName)) {
+            result.push_back(moveName);
+        }
+    }
+    return result;
+}
+
+const PokemonSpeciesData* PokemonDatabase::GetEvolution(const Pokemon& pokemon) {
+    const PokemonSpeciesData* data = GetSpecies(pokemon.GetName());
+    if (!data || data->evolvesTo.empty() || data->evolveLevel <= 0) return nullptr;
+    if (pokemon.GetLevel() < data->evolveLevel) return nullptr;
+    return GetSpecies(data->evolvesTo);
+}
+
+bool PokemonDatabase::Evolve(Pokemon& pokemon) {
+    const PokemonSpeciesData* target = GetEvolution(pokemon);
+    if (!target) return false;
+    pokemon.SetSpecies(target->name, target->type1, target->type2,
+                       target->GetBaseStats(), target->catchRate);
+    return true;
+}
+
+int PokemonDatabase::ExpYield(const Pokemon& defeated, bool trainerBattle) {
+    const PokemonSpeciesData* data = GetSpecies(defeated.GetName());
+    int baseExp = data ? data->baseExp : 64;
+    int exp = std::max(1, baseExp * defeated.GetLevel() / 7);
+    if (trainerBattle) exp = exp * 3 / 2;
+    return exp;
 }
 
 const PokemonSpeciesData* PokemonDatabase::GetSpecies(const std::string& name) {

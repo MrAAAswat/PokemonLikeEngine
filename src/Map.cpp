@@ -165,6 +165,7 @@ void Map::LoadPropsFromJSON(const std::string& path) {
         props.visualOffsetY  = entry.value("offsetY", 0.0f);
         props.animMode       = ParseAnimMode(entry.value("animMode", "STATIC"));
         props.animFrameDelay = entry.value("frameDelay", 100);
+        props.interaction    = entry.value("interaction", "");
 
         m_PropRegistry[id] = std::move(props);
         ++loaded;
@@ -727,6 +728,11 @@ int Map::GetTileType(int gridX, int gridY) {
 int Map::GetPropType(int gridX, int gridY) {
     if (gridY < 0 || gridY >= (int)m_PropData.size() || gridX < 0 || gridX >= (int)m_PropData[0].size()) return 0;
     return m_PropData[gridY][gridX];
+}
+
+std::string Map::GetPropInteraction(int gridX, int gridY) {
+    auto it = m_PropRegistry.find(GetPropType(gridX, gridY));
+    return (it != m_PropRegistry.end()) ? it->second.interaction : "";
 }
 
 std::shared_ptr<NPC> Map::GetNPCAt(int x, int y) {

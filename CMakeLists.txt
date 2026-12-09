@@ -9,6 +9,10 @@ cmake_policy(SET CMP0135 NEW)
 include(FetchContent)
 set(FETCHCONTENT_QUIET FALSE)
 
+# PTSD is vendored and modified in this repo: use the local folder and never
+# download the upstream release over it.
+set(FETCHCONTENT_SOURCE_DIR_PTSD ${CMAKE_CURRENT_SOURCE_DIR}/PTSD CACHE PATH "Local modified PTSD" FORCE)
+
 FetchContent_Declare(
     ptsd
 

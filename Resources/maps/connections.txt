@@ -53,3 +53,6 @@ PlayerHouse  3 8 -> StartTown   9  11
 PlayerHouse  10 1 -> PlayerHouse2F  11  1  
 PlayerHouse2F  11 1 -> PlayerHouse  10  1  
 StartLab  4 11  -> StartTown   21  12
+
+FirstRoute  16 14 -> exampleMap   1  1
+exampleMap   2  0 -> FirstRoute  16 14

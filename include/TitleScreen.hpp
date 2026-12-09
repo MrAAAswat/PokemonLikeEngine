@@ -18,6 +18,7 @@ public:
     bool IsConfirmed()         const { return m_Confirmed; }
     int  GetSelectedSlot()     const { return m_SelectedSlot; }  // -1 = New Game
     bool IsDeletionRequested() const { return m_DeletionConfirmed; }
+    bool IsSettingsRequested() const { return m_SettingsRequested; }
 
 private:
     static constexpr int MAX_SLOTS = 3;
@@ -52,6 +53,7 @@ private:
     SubState m_SubState          = SubState::ANIMATING_IN;
     bool     m_Confirmed         = false;
     bool     m_DeletionConfirmed = false;
+    bool     m_SettingsRequested = false;
     int      m_SelectedSlot      = -1;
 
     float m_CardOffsetY = 350.0f;

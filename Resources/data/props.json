@@ -1,6 +1,19 @@
 {
   "props": [
     {
+      "id": 89,
+      "comment": "PROP_POKEMON_PC",
+      "textures": ["PokemonPC.png"],
+      "zIndex": 0.85,
+      "dynamicZ": true,
+      "walkable": false,
+      "offsetX": 0.0,
+      "offsetY": 24.0,
+      "animMode": "STATIC",
+      "frameDelay": 8,
+      "interaction": "POKEMON_PC"
+    },
+    {
       "id": 990,
       "comment": "PROP_INVISIBLE_DOOR",
       "textures": [],

@@ -109,7 +109,7 @@ void TitleScreen::BuildUI() {
     // Bottom Navigation HUD
     m_HintText = std::make_shared<Util::Text>(
         RESOURCE_DIR "/Fonts/power clear.ttf", 20,
-        "<- / -> : Navigate    Z : Select    X : Delete Save",
+        "<- / -> : Navigate    Z : Select    X : Delete Save    S : Settings",
         Util::Color(220, 220, 220));
     m_HintObj = std::make_shared<Util::GameObject>();
     m_HintObj->SetDrawable(m_HintText);
@@ -221,6 +221,7 @@ void TitleScreen::RebuildCards() {
 void TitleScreen::Update() {
     m_Confirmed         = false;
     m_DeletionConfirmed = false;
+    m_SettingsRequested = false;
     
     constexpr float dt  = 1.0f / 60.0f; // Fix timeline step
     m_TotalTime += dt;
@@ -291,6 +292,11 @@ void TitleScreen::HandleInput() {
         m_SelectedSlot = isNewGame ? -1 : m_SelectedIndex;
         m_Confirmed    = true;
         m_SubState     = SubState::CONFIRMED;
+    }
+
+    if (Util::Input::IsKeyDown(Util::Keycode::S)) {
+        m_SettingsRequested = true;
+        return;
     }
 
     if (Util::Input::IsKeyDown(Util::Keycode::X)) {

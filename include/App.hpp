@@ -11,6 +11,8 @@
 #include "GameConfig.hpp"
 #include "util/Text.hpp"
 #include "ShopMenu.hpp"
+#include "PCMenu.hpp"
+#include "SettingsMenu.hpp"
 #include "ShopData.hpp"
 #include "TrainerDatabase.hpp"
 #include "MoveDatabase.hpp"
@@ -37,6 +39,8 @@ public:
         INVENTORY_MENU,
         BATTLE,
         SHOP,
+        PC,
+        SETTINGS,
         END
     };
 
@@ -69,8 +73,21 @@ public:
 private:
     void ValidTask();
     int m_SwapIndex = -1;
+
+    // Item chosen in the overworld bag, waiting for a target Pokemon.
+    std::string m_PendingFieldItem;
+    // Overworld "forget a move?" prompt (Rare Candy outside battle).
+    struct FieldLearnPrompt {
+        bool active   = false;
+        bool choosing = false;   // false: Yes/No question, true: picking a move
+        std::shared_ptr<Pokemon> target;
+        std::string move;
+        int cursor = 0;
+    } m_FieldLearn;
     
     std::shared_ptr<ShopMenu> m_ShopMenu;
+    std::shared_ptr<PCMenu> m_PCMenu;
+    std::shared_ptr<SettingsMenu> m_SettingsMenu;
     ShopData m_CurrentShopData;   
     std::shared_ptr<Util::Renderer> m_Renderer;
     std::shared_ptr<Map> m_Map;
@@ -126,6 +143,18 @@ private:
     void ProcessDialogueState();
     void ProcessStartMenuState();
     void ProcessPokemonMenuState();
+    void ProcessInventoryMenuState();
+
+    // Overworld item use: bag -> choose a Pokemon -> dialogue with the result.
+    void OpenBag();
+    void UseFieldItem(int partyIndex);
+    // Dialogue helpers. Lines may hold tags: "[LEARN_MOVE]<idx>|<move>" opens
+    // the forget-a-move prompt, "[EVOLVE]<idx>" evolves that party member.
+    void ShowDialogue(const std::vector<std::string>& lines);
+    void ShowDialogueLine();
+    void SetDialogueText(const std::string& text);
+    void ShowFieldLearnPrompt();
+    void ProcessFieldLearnPrompt();
     void ProcessOverworldUpdateState();
     void ProcessBattleState();
     void ProcessShopState();

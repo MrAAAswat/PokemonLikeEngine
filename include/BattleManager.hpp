@@ -6,6 +6,13 @@
 #include <vector>
 #include <queue>
 
+struct MoveData;
+
+// Battle messages are plain text lines. Lines starting with '[' are tags for BattleUI:
+//   [ANIM:<key>:TARGET_ENEMY|TARGET_PLAYER]  play a move animation
+//   [SYNC_ENEMY]<hp> / [SYNC_PLAYER]<hp>     animate an HP bar to <hp>
+//   [LEVEL_UP]                               the player's Pokemon gained a level
+//   [LEARN_MOVE]<move>                       ask the player which move to forget
 class BattleManager {
 public:
     enum class BattleState {
@@ -24,9 +31,9 @@ public:
 
     struct TurnResult {
         std::string message;
-        bool playerFainted;
-        bool enemyFainted;
-        int expGained;
+        bool playerFainted = false;
+        bool enemyFainted = false;
+        int expGained = 0;
     };
 
     BattleManager(std::shared_ptr<Pokemon> playerPokemon,
@@ -42,9 +49,12 @@ public:
 
     std::shared_ptr<Pokemon> GetPlayerPokemon() { return m_PlayerPokemon; }
     std::shared_ptr<Pokemon> GetEnemyPokemon()  { return m_EnemyPokemon; }
+    bool IsWildBattle() const { return m_IsWildBattle; }
 
     // Player input handlers
     TurnResult SelectAction(Action action);
+    // Plays a full turn with the move in `moveIndex`. If the Pokemon has no PP
+    // left in any move it uses Struggle, whatever the index.
     TurnResult SelectMove(int moveIndex);
     TurnResult ThrowBall();
 
@@ -55,7 +65,8 @@ public:
     int CalculateCatchRate();
     bool TryCatchPokemon(std::shared_ptr<Pokemon> target, float ballMultiplier);
 
-    // Enemy turn
+    // Enemy acts on its own (after the player used an item, switched or threw
+    // a ball), followed by end-of-turn effects such as poison damage.
     TurnResult ExecuteEnemyMove();
     TurnResult ProcessEnemyTurn();
     std::string GetLastEnemyMove() const { return m_LastEnemyMove; }
@@ -75,17 +86,37 @@ public:
         while (!m_MessageQueue.empty()) m_MessageQueue.pop();
     }
 
+    // Text for levels just reached by `pokemon` (battle or field): a [LEVEL_UP]
+    // tag and "grew to" line per level, moves learned, and a [LEARN_MOVE] tag
+    // when it already knows 4 moves. `partyIndex` (>= 0) names which party
+    // member must choose; -1 means the active battler.
+    static std::string LevelUpMessages(Pokemon& pokemon, const std::vector<int>& levels, int partyIndex = -1);
+
     // Switch Pokémon
     void SwitchPlayerPokemon(int partyIndex, std::shared_ptr<Character> player);
 
 private:
     bool m_IsWildBattle;
+    bool m_ExpAwarded = false;
     std::string m_LastEnemyMove;
     std::shared_ptr<Pokemon> m_PlayerPokemon;
     std::shared_ptr<Pokemon> m_EnemyPokemon;
     BattleState m_State = BattleState::SELECTING_ACTION;
 
-    TurnResult ExecutePlayerMove(int moveIndex);
+    // One move by one side. moveIndex < 0 means Struggle.
+    TurnResult ExecuteMove(bool attackerIsPlayer, int moveIndex);
+    TurnResult ExecuteEnemyAction();
+    int  ChooseEnemyMove() const;
+    // Sleep, freeze and paralysis checks. Appends lines to `msg`.
+    bool CanAct(Pokemon& pokemon, std::string& msg);
+    // Returns the message for the status being applied, or "" if nothing happened.
+    std::string TryInflictStatus(Pokemon& target, const MoveData& move, bool isStatusMove);
+    // Poison and burn damage at the end of the turn.
+    void ApplyEndOfTurn(TurnResult& result);
+    void HandleFaint(bool playerSide, TurnResult& result);
+    void AwardExp(TurnResult& result);
+    int  EffectiveSpeed(const Pokemon& pokemon) const;
+    void UpdateStateFromResult(const TurnResult& result);
     int CalculateDamage(Pokemon* attacker, Pokemon* defender,
                         const std::string& moveName);
 };

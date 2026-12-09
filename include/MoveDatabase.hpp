@@ -16,10 +16,15 @@ struct MoveData {
     PokemonType type;
     MoveCategory category;
     int power;
-    int accuracy;      // 1 to 100
+    int accuracy;      // 1 to 100; 0 means the move never misses
     int maxPP;
     std::string animation_key;
+    StatusCondition effect = StatusCondition::NONE; // status the move can inflict
+    int effectChance = 0;                           // % chance (STATUS moves: 100)
 };
+
+// Used automatically when the active Pokemon has no PP left in any move.
+inline const std::string STRUGGLE_MOVE = "Struggle";
 
 class MoveDatabase {
 public:

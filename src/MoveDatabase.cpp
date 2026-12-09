@@ -18,7 +18,8 @@ static PokemonType ParseType(const std::string& typeStr) {
         {"POISON", PokemonType::POISON}, {"DARK", PokemonType::DARK},
         {"FLYING", PokemonType::FLYING}, {"GROUND", PokemonType::GROUND},
         {"DRAGON", PokemonType::DRAGON}, {"BUG", PokemonType::BUG},
-        {"GHOST", PokemonType::GHOST}, {"FAIRY", PokemonType::FAIRY}
+        {"GHOST", PokemonType::GHOST}, {"FAIRY", PokemonType::FAIRY},
+        {"ICE", PokemonType::ICE}, {"STEEL", PokemonType::STEEL}
     };
     
     auto it = typeMap.find(typeStr);
@@ -28,6 +29,15 @@ static PokemonType ParseType(const std::string& typeStr) {
     
     LOG_ERROR("Unknown PokemonType: {}. Defaulting to NORMAL.", typeStr);
     return PokemonType::NORMAL;
+}
+
+static StatusCondition ParseStatus(const std::string& statusStr) {
+    if (statusStr.empty() || statusStr == "NONE") return StatusCondition::NONE;
+    StatusCondition status = Pokemon::StatusFromString(statusStr);
+    if (status == StatusCondition::NONE) {
+        LOG_ERROR("Unknown status effect: {}. Ignoring it.", statusStr);
+    }
+    return status;
 }
 
 static MoveCategory ParseCategory(const std::string& catStr) {
@@ -69,6 +79,9 @@ void MoveDatabase::Init() {
             // --- NEW LINE: Extract the animation key with a safe fallback ---
             move.animation_key = data.value("animation_key", "Move:TACKLE");
 
+            move.effect       = ParseStatus(data.value("effect", "NONE"));
+            move.effectChance = data.value("effectChance", 0);
+
             s_Moves[moveName] = move;
         }
 
@@ -84,7 +97,7 @@ const MoveData& MoveDatabase::GetMove(const std::string& moveName) {
     if (it == s_Moves.end()) {
         LOG_ERROR("Move '{}' not found!", moveName);
         static MoveData empty = { "Unknown", PokemonType::NORMAL,
-                                   MoveCategory::STATUS, 0, 0, 0 };
+                                   MoveCategory::STATUS, 0, 0, 0, "" };
         return empty;
     }
     return it->second;

@@ -36,7 +36,12 @@
       "actionData": "",
       "shopItems": [
         { "itemName": "Potion",   "quantity": -1 },
-        { "itemName": "Pokeball", "quantity": -1 }
+        { "itemName": "Pokeball", "quantity": -1 },
+        { "itemName": "Antidote", "quantity": -1 },
+        { "itemName": "Paralyze Heal", "quantity": -1 },
+        { "itemName": "Awakening", "quantity": -1 },
+        { "itemName": "Burn Heal", "quantity": -1 },
+        { "itemName": "Ice Heal", "quantity": -1 }
       ],
       "itemCategory": "GENERAL",
       "flagOnInteract": "",

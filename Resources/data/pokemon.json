@@ -13,6 +13,8 @@
       "baseSpeed": 45,
       "catchRate": 45,
       "baseExp": 64,
+      "evolvesTo": "Ivysaur",
+      "evolveLevel": 16,
       "moves": [
         { "level": 1, "move": "Tackle" },
         { "level": 1, "move": "Growl" },
@@ -36,6 +38,8 @@
       "baseSpeed": 60,
       "catchRate": 45,
       "baseExp": 141,
+      "evolvesTo": "Venusaur",
+      "evolveLevel": 32,
       "moves": [
         { "level": 1, "move": "Tackle" },
         { "level": 1, "move": "Growl" },
@@ -84,6 +88,8 @@
       "baseSpeed": 65,
       "catchRate": 45,
       "baseExp": 65,
+      "evolvesTo": "Charmeleon",
+      "evolveLevel": 16,
       "moves": [
         { "level": 1, "move": "Scratch" },
         { "level": 1, "move": "Growl" },
@@ -108,6 +114,8 @@
       "baseSpeed": 80,
       "catchRate": 45,
       "baseExp": 142,
+      "evolvesTo": "Charizard",
+      "evolveLevel": 36,
       "moves": [
         { "level": 1, "move": "Scratch" },
         { "level": 1, "move": "Growl" },
@@ -156,6 +164,8 @@
       "baseSpeed": 43,
       "catchRate": 45,
       "baseExp": 66,
+      "evolvesTo": "Wartortle",
+      "evolveLevel": 16,
       "moves": [
         { "level": 1, "move": "Tackle" },
         { "level": 7, "move": "Water Gun" },
@@ -178,6 +188,8 @@
       "baseSpeed": 58,
       "catchRate": 45,
       "baseExp": 143,
+      "evolvesTo": "Blastoise",
+      "evolveLevel": 36,
       "moves": [
         { "level": 1, "move": "Tackle" },
         { "level": 1, "move": "Tail Whip" },
@@ -2126,6 +2138,8 @@
       "baseSpeed": 80,
       "catchRate": 190,
       "baseExp": 95,
+      "evolvesTo": "Haunter",
+      "evolveLevel": 25,
       "moves": [
         { "level": 1, "move": "Hypnosis" },
         { "level": 1, "move": "Lick" },
@@ -2150,6 +2164,8 @@
       "baseSpeed": 95,
       "catchRate": 90,
       "baseExp": 142,
+      "evolvesTo": "Gengar",
+      "evolveLevel": 37,
       "moves": [
         { "level": 1, "move": "Hypnosis" },
         { "level": 1, "move": "Lick" },
@@ -3767,6 +3783,8 @@
   "baseSpeed": 60,
   "catchRate": 255,
   "baseExp": 49,
+  "evolvesTo": "Staravia",
+  "evolveLevel": 14,
   "moves": [
     { "level": 1, "move": "Tackle" },
     { "level": 1, "move": "Growl" },

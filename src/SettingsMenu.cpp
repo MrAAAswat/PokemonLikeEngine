@@ -1,0 +1,138 @@
+#include "SettingsMenu.hpp"
+#include "GameSettings.hpp"
+#include "ResourceManager.hpp"
+#include "Util/Input.hpp"
+#include "Util/Keycode.hpp"
+#include "Util/Color.hpp"
+
+static const std::string FONT = RESOURCE_DIR "/Fonts/micross.ttf";
+
+SettingsMenu::SettingsMenu(std::shared_ptr<Util::Renderer> renderer)
+    : m_Renderer(std::move(renderer))
+{
+    m_Box = std::make_shared<Util::GameObject>();
+    m_Box->SetDrawable(ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/MenuBoxUI.png"));
+    m_Box->m_Transform.scale = {1.4f, 0.6f};    // 480x560 -> 672x336
+    m_Box->SetZIndex(Z_BOX);
+    m_Renderer->AddChild(m_Box);
+
+    m_TitleObj = MakeText(std::make_shared<Util::Text>(
+        FONT, 36, "SETTINGS", Util::Color(50, 50, 50)), 0.0f, 120.0f);
+
+    m_HintObj = MakeText(std::make_shared<Util::Text>(
+        FONT, 18, "<- / -> : Adjust     Z / X : Close",
+        Util::Color(110, 110, 110)), 0.0f, -125.0f);
+
+    m_CursorObj = std::make_shared<Util::GameObject>();
+    m_CursorObj->SetDrawable(ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/Cursor.png"));
+    m_CursorObj->m_Transform.scale = {2.5f, 2.5f};
+    m_CursorObj->SetZIndex(Z_TEXT);
+    m_Renderer->AddChild(m_CursorObj);
+
+    // Add new settings here; give each a case in ChangeSetting/ValueString.
+    m_Rows.push_back({Setting::VOLUME, "Volume", nullptr, nullptr});
+
+    for (size_t i = 0; i < m_Rows.size(); ++i) {
+        auto& row = m_Rows[i];
+        row.text = std::make_shared<Util::Text>(FONT, 28, " ", Util::Color(50, 50, 50));
+        row.obj  = MakeText(row.text, 0.0f, ROW_START_Y - i * ROW_SPACING);
+    }
+
+    SetAllVisible(false);
+}
+
+std::shared_ptr<Util::GameObject> SettingsMenu::MakeText(std::shared_ptr<Util::Text> text,
+                                                         float x, float y) {
+    auto obj = std::make_shared<Util::GameObject>();
+    obj->SetDrawable(text);
+    obj->SetZIndex(Z_TEXT);
+    obj->m_Transform.translation = {x, y};
+    m_Renderer->AddChild(obj);
+    return obj;
+}
+
+void SettingsMenu::Open() {
+    m_Open = true;
+    m_Cursor = 0;
+    m_SkipFirstFrame = true;
+    RefreshRows();
+    SetAllVisible(true);
+}
+
+void SettingsMenu::Close() {
+    m_Open = false;
+    SetAllVisible(false);
+    GameSettings::Save();
+}
+
+void SettingsMenu::SetAllVisible(bool visible) {
+    m_Box->SetVisible(visible);
+    m_TitleObj->SetVisible(visible);
+    m_HintObj->SetVisible(visible);
+    m_CursorObj->SetVisible(visible);
+    for (auto& row : m_Rows) row.obj->SetVisible(visible);
+}
+
+bool SettingsMenu::Update() {
+    if (!m_Open) return false;
+    if (m_SkipFirstFrame) { m_SkipFirstFrame = false; return false; }
+
+    using Util::Input;
+    using Util::Keycode;
+    const int count = static_cast<int>(m_Rows.size());
+
+    if (Input::IsKeyDown(Keycode::UP) || Input::IsKeyDown(Keycode::W)) {
+        m_Cursor = (m_Cursor - 1 + count) % count;
+        RefreshRows();
+    } else if (Input::IsKeyDown(Keycode::DOWN) || Input::IsKeyDown(Keycode::S)) {
+        m_Cursor = (m_Cursor + 1) % count;
+        RefreshRows();
+    }
+
+    if (Input::IsKeyDown(Keycode::LEFT) || Input::IsKeyDown(Keycode::A)) {
+        ChangeSetting(m_Rows[m_Cursor].id, -1);
+        RefreshRows();
+    } else if (Input::IsKeyDown(Keycode::RIGHT) || Input::IsKeyDown(Keycode::D)) {
+        ChangeSetting(m_Rows[m_Cursor].id, +1);
+        RefreshRows();
+    }
+
+    if (Input::IsKeyDown(Keycode::Z) || Input::IsKeyDown(Keycode::RETURN) ||
+        Input::IsKeyDown(Keycode::X) || Input::IsKeyDown(Keycode::ESCAPE)) {
+        Close();
+        return true;
+    }
+    return false;
+}
+
+void SettingsMenu::ChangeSetting(Setting id, int direction) {
+    switch (id) {
+        case Setting::VOLUME:
+            GameSettings::SetVolume(GameSettings::GetVolume() + direction * VOLUME_STEP);
+            break;
+    }
+}
+
+std::string SettingsMenu::ValueString(Setting id) const {
+    switch (id) {
+        case Setting::VOLUME: {
+            int vol = GameSettings::GetVolume();
+            int filled = vol / VOLUME_STEP;
+            std::string bar = "[" + std::string(filled, '#') +
+                              std::string(100 / VOLUME_STEP - filled, '-') + "]";
+            return "< " + bar + " " + std::to_string(vol) + "% >";
+        }
+    }
+    return "";
+}
+
+void SettingsMenu::RefreshRows() {
+    for (size_t i = 0; i < m_Rows.size(); ++i) {
+        auto& row = m_Rows[i];
+        row.text->SetText(row.label + "     " + ValueString(row.id));
+        float halfW = row.text->GetSize().x / 2.0f;
+        row.obj->m_Transform.translation.x = ROW_LEFT_X + halfW;
+    }
+    float y = m_Rows[m_Cursor].obj->m_Transform.translation.y;
+    m_CursorObj->m_Transform.translation = {ROW_LEFT_X - 30.0f, y + 3.0f};
+}
