@@ -96,4 +96,5 @@ set(TEST_FILES
     StatStageTest.cpp
     NpcActionsTest.cpp
     NpcLifetimeTest.cpp
+    AssetNamesTest.cpp
 )

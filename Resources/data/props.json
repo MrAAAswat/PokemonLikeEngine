@@ -887,7 +887,7 @@
     },
     {
       "id": 205,
-      "textures": ["boat.png"],
+      "textures": ["Boat.png"],
       "zIndex": 0.8,
       "dynamicZ": true,
       "walkable": false,

@@ -7,7 +7,7 @@
     { "id": 5,  "texture": "Gravel.png",       "zIndex": 0.1, "yOffset": 0.0, "walkable": true  },
     { "id": 6,  "texture": "Dirt1.png",        "zIndex": 0.0, "yOffset": 0.0, "walkable": false },
     { "id": 9,  "texture": "PCFloorTile.png",  "zIndex": 0.0, "yOffset": 0.0, "walkable": true  },
-    { "id": 10, "texture": "Sand.png",         "zIndex": 0.0, "yOffset": 0.0, "walkable": true  },
+    { "id": 10, "texture": "sand.png",         "zIndex": 0.0, "yOffset": 0.0, "walkable": true  },
     { "id": 11, "texture": "PCWall1.png",      "zIndex": 0.1, "yOffset": 0.0, "walkable": false },
     { "id": 12, "texture": "Road.png",         "zIndex": 0.1, "yOffset": 0.0, "walkable": true  },
     { "id": 14, "texture": "CalmWater.png",    "zIndex": 0.1, "yOffset": 0.0, "walkable": true },

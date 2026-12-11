@@ -19,7 +19,7 @@ cmake --build build -j4
 - **First configure downloads dependencies** (SDL2, SDL2_image/ttf/mixer, GLEW, glm, spdlog, googletest, imgui, nlohmann/json) into `PTSD/lib/` and `build/_deps/`. It needs network access to GitHub. On Linux it also needs OpenGL headers (`libgl1-mesa-dev libglu1-mesa-dev`).
   - If `github.com/.../archive/refs/tags/...zip` downloads are blocked (some sandboxes), `git clone --depth 1 --branch <tag>` spdlog `v1.10.0`, googletest `v1.13.0` and imgui `v1.90.4-docking` into `PTSD/lib/<name>` and pass `-DFETCHCONTENT_SOURCE_DIR_SPDLOG=…` (and `_GOOGLETEST`, `_IMGUI`) pointing at them.
 - **Use `-j4` or lower** on machines with little RAM; `-j16` has been seen to get `cc1plus` killed.
-- Include paths are case-sensitive on Linux/macOS: PTSD headers are under `Util/`, `Core/`, not `util/`.
+- Include paths and **asset file names are case-sensitive on Linux**: PTSD headers are under `Util/`, `Core/`, not `util/`, and a JSON reference to `POKEBALL.png` doesn't find `Pokeball.png`. Windows hides these mistakes; `AssetNamesTest` compares names exactly, so it catches them on Windows too. Pokémon sprites are `Resources/Pokemon/<Species>_<front|back>_<1|2>.png` with the species name exactly as in `pokemon.json`. To change only the case of a tracked file on Windows, use `git mv -f old New`.
 - A clean build has 5 known warnings in game code on Linux (3 unused parameters in `MapGenerator.cpp`, an unused `TypeToString` in `PokemonMenu.cpp`, an extra `;` in `Character.hpp`); MinGW reports the first 4. Don't add more.
 - Game code under `src/` is built once as the static library `PokemonGame`; the game (`main.cpp`) and the tests both link it.
 
@@ -31,7 +31,7 @@ ctest --test-dir build/tests --output-on-failure
 ```
 
 1. The build must succeed with no new warnings.
-2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: resource/user-folder paths, type chart, damage, enemy AI, turn order, escaping, PP/Struggle, stat stages, battle event order, NPC actions (starters, buying Pokémon, warps, healing), stat formula, EXP/evolution, save round-trip and corrupt saves, a 2,000-battle soak test, and **data consistency** (every learnset move exists, every species knows a move by Lv 5, every `evolvesTo`/encounter/trainer species exists, `types.json` covers all 18 types). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`.
+2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: resource/user-folder paths, type chart, damage, enemy AI, turn order, escaping, PP/Struggle, stat stages, battle event order, NPC actions (starters, buying Pokémon, warps, healing), stat formula, EXP/evolution, save round-trip and corrupt saves, a 2,000-battle soak test, exact-case asset names, and **data consistency** (every learnset move exists, every species knows a move by Lv 5, every `evolvesTo`/encounter/trainer species exists, `types.json` covers all 18 types). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`.
 3. GitHub Actions (`.github/workflows/ci.yml`) runs the same build and tests on Ubuntu 24.04 for every push and pull request, and checks the `cmake --install` layout. A `v*` tag builds Release and attaches the Linux zip to a GitHub release. Run the tests locally first anyway.
 4. UI, maps and animation can only be checked by running the game. Say so in your summary if you couldn't.
 
@@ -132,7 +132,7 @@ Every name used across files (moves in learnsets, species in encounters/trainers
 
 ## 6. Current state and backlog
 
-Verified on Windows (MinGW) with `ctest`: 79 tests pass. Working: runtime resource and user-folder paths, save migration, stat scaling, saves (level, EXP, PP, status, held item, PC box), corrupt-save handling, status conditions, PP/Struggle, move learning/replacement, evolution (55 species), catching, switching in after a faint, full type chart, trainer AI, escape odds, stat stages (26 status moves such as Growl, Smokescreen and Swords Dance, plus side effects of 9 damaging moves such as Psychic, Bubble and Close Combat).
+Verified on Windows (MinGW) with `ctest`: 85 tests pass. Working: runtime resource and user-folder paths, save migration, stat scaling, saves (level, EXP, PP, status, held item, PC box), corrupt-save handling, status conditions, PP/Struggle, move learning/replacement, evolution (55 species), catching, switching in after a faint, full type chart, trainer AI, escape odds, stat stages (26 status moves such as Growl, Smokescreen and Swords Dance, plus side effects of 9 damaging moves such as Psychic, Bubble and Close Combat).
 
 ### Gameplay gaps (highest priority first)
 
@@ -140,6 +140,7 @@ Verified on Windows (MinGW) with `ctest`: 79 tests pass. Working: runtime resour
 2. Abra, Cubone, Marowak, Magikarp, Ditto and Togepi know no damaging move at Lv 5 (Ditto's Transform does nothing yet).
 3. Stone and trade evolutions (Pikachu, Eevee, Kadabra, …) don't exist; only level-up evolution is supported.
 4. Old saves where a Pokémon knew "Sword Dance" drop that move on load (renamed to "Swords Dance").
+5. Missing assets: most species have no sprites in `Resources/Pokemon/` (only ~24 do), and `bgm_mapping.json`'s `rival_fight_1` points to `Rival Theme.mp3`, which isn't in the repository.
 
 ### Infrastructure
 

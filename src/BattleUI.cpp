@@ -308,11 +308,10 @@ void BattleUI::BeginBattle(std::vector<std::shared_ptr<Pokemon>> playerParty,
 
     SetDialogue("What will you do?"); 
     
-    std::string enemyName = wildPokemon->GetName();
-    std::transform(enemyName.begin(), enemyName.end(), enemyName.begin(), ::tolower);
-    
-    std::string playerName = startingPokemon->GetName();
-    std::transform(playerName.begin(), playerName.end(), playerName.begin(), ::tolower);
+    // Sprite files are named exactly like the species ("Bulbasaur_front_1.png");
+    // Linux file names are case-sensitive.
+    const std::string enemyName  = wildPokemon->GetName();
+    const std::string playerName = startingPokemon->GetName();
 
     m_EnemyFrame1 = ResourceManager::GetImageStore().Get(POKEMON_RES + enemyName + "_front_1.png");
     m_EnemyFrame2 = ResourceManager::GetImageStore().Get(POKEMON_RES + enemyName + "_front_2.png");
@@ -662,16 +661,14 @@ void BattleUI::RefreshPanels() {
 }
 
 void BattleUI::RefreshPlayerSprite() {
-    std::string pName = m_PlayerPokemon->GetName();
-    std::transform(pName.begin(), pName.end(), pName.begin(), ::tolower);
+    const std::string pName = m_PlayerPokemon->GetName();   // exact case, see BeginBattle
     m_PlayerFrame1 = ResourceManager::GetImageStore().Get(POKEMON_RES + pName + "_back_1.png");
     m_PlayerFrame2 = ResourceManager::GetImageStore().Get(POKEMON_RES + pName + "_back_2.png");
     m_PlayerSprite->SetDrawable(m_PlayerFrame1);
 }
 
 void BattleUI::RefreshEnemySprite() {
-    std::string enemyName = m_EnemyPokemon->GetName();
-    std::transform(enemyName.begin(), enemyName.end(), enemyName.begin(), ::tolower);
+    const std::string enemyName = m_EnemyPokemon->GetName();   // exact case, see BeginBattle
     m_EnemyFrame1 = ResourceManager::GetImageStore().Get(POKEMON_RES + enemyName + "_front_1.png");
     m_EnemyFrame2 = ResourceManager::GetImageStore().Get(POKEMON_RES + enemyName + "_front_2.png");
     m_EnemySprite->SetDrawable(m_EnemyFrame1);
