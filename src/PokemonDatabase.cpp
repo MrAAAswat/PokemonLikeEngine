@@ -1,4 +1,5 @@
 #include "PokemonDatabase.hpp"
+#include "ResourcePaths.hpp"
 #include "MoveDatabase.hpp"
 #include "Util/Logger.hpp"
 #include <fstream>
@@ -36,7 +37,7 @@ static PokemonType StringToType(const std::string& s) {
 }
 
 void PokemonDatabase::Init() {
-    std::string path = std::string(RESOURCE_DIR) + "/data/pokemon.json";
+    std::string path = ResourcePaths::Root() + "/data/pokemon.json";
     std::ifstream file(path);
     if (!file.is_open()) {
         LOG_ERROR("Cannot open {}", path);

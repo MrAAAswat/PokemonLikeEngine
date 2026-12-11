@@ -1,4 +1,5 @@
 #include "InventoryMenu.hpp"
+#include "ResourcePaths.hpp"
 #include "ResourceManager.hpp"
 #include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
@@ -9,7 +10,7 @@ InventoryMenu::InventoryMenu(std::shared_ptr<Util::Renderer> renderer)
 {
     // Background Frame
     m_BoxUI = std::make_shared<Util::GameObject>();
-    auto bgImg = ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/itemstorage_bg.PNG");
+    auto bgImg = ResourceManager::GetImageStore().Get(ResourcePath("/UI/itemstorage_bg.PNG"));
     m_BoxUI->SetDrawable(bgImg);
     m_BoxUI->SetZIndex(80.0f);
     m_BoxUI->m_Transform.translation = {0.0f, 0.0f};
@@ -19,7 +20,7 @@ InventoryMenu::InventoryMenu(std::shared_ptr<Util::Renderer> renderer)
 
     // Tab Header Title
     m_HeaderText = std::make_shared<Util::Text>(
-        RESOURCE_DIR "/Fonts/power clear.ttf", 34, "ITEMS", Util::Color(255, 255, 255)
+        ResourcePath("/Fonts/power clear.ttf"), 34, "ITEMS", Util::Color(255, 255, 255)
     );
     m_HeaderTextObj = std::make_shared<Util::GameObject>();
     m_HeaderTextObj->SetDrawable(m_HeaderText);
@@ -145,7 +146,7 @@ void InventoryMenu::RebuildDisplay() {
         m_LargePreviewIcon->SetVisible(false);
 
         auto txt = std::make_shared<Util::Text>(
-            RESOURCE_DIR "/Fonts/power clear.ttf", 34, "  (Empty)", Util::Color(140, 140, 140)
+            ResourcePath("/Fonts/power clear.ttf"), 34, "  (Empty)", Util::Color(140, 140, 140)
         );
         auto txtObj = std::make_shared<Util::GameObject>();
         txtObj->SetDrawable(txt);
@@ -169,7 +170,7 @@ void InventoryMenu::RebuildDisplay() {
         std::string lineText = prefix + currentList[i].first + "   x" + std::to_string(currentList[i].second);
 
         auto txt = std::make_shared<Util::Text>(
-            RESOURCE_DIR "/Fonts/power clear.ttf", 34, lineText, Util::Color(70, 70, 70)
+            ResourcePath("/Fonts/power clear.ttf"), 34, lineText, Util::Color(70, 70, 70)
         );
         auto txtObj = std::make_shared<Util::GameObject>();
         txtObj->SetDrawable(txt);
@@ -209,10 +210,10 @@ void InventoryMenu::UpdatePreviewImage() {
     // 2. Resilient Fallback (If getProps is null or path is empty)
     if (!img) {
         std::vector<std::string> fallbacks = {
-            RESOURCE_DIR "/items/" + itemName + ".png",
-            RESOURCE_DIR "/UI/" + itemName + ".png",
-            RESOURCE_DIR "/items/" + itemName + ".PNG",
-            RESOURCE_DIR "/UI/" + itemName + ".PNG"
+            ResourcePath("/items/") + itemName + ".png",
+            ResourcePath("/UI/") + itemName + ".png",
+            ResourcePath("/items/") + itemName + ".PNG",
+            ResourcePath("/UI/") + itemName + ".PNG"
         };
         for (const auto& p : fallbacks) {
             img = ResourceManager::GetImageStore().Get(p);

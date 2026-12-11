@@ -1,4 +1,5 @@
 #include "PokeballAnimator.hpp"
+#include "ResourcePaths.hpp"
 #include "ResourceManager.hpp"
 #include "Util/Logger.hpp"
 
@@ -6,7 +7,7 @@
 
 // Constructor
 
-const std::string POKEBALL_RES = std::string(RESOURCE_DIR) + "/items/";
+const std::string POKEBALL_RES = ResourcePaths::Root() + "/items/";
 
 PokeballAnimator::PokeballAnimator(std::shared_ptr<Util::Renderer> renderer) {
     m_PokeballSprite = std::make_shared<Util::GameObject>();
@@ -14,7 +15,7 @@ PokeballAnimator::PokeballAnimator(std::shared_ptr<Util::Renderer> renderer) {
     try {
         // I am hardcoding the path here temporarily to bypass any POKEBALL_RES typos.
         // Change "battle" to "Items" or wherever your image actually is!
-        std::string safePath = std::string(RESOURCE_DIR) + "/items/Pokeball.png"; 
+        std::string safePath = ResourcePaths::Root() + "/items/Pokeball.png"; 
         
         m_PokeballSprite->SetDrawable(ResourceManager::GetImageStore().Get(safePath));
     } 
@@ -43,7 +44,7 @@ void PokeballAnimator::StartCatch(glm::vec2 startPos, glm::vec2 targetPos, bool 
     m_TargetSprite = targetSprite;
 
     // Load the correct ball image
-    std::string ballPath = std::string(RESOURCE_DIR) + "/items/" + ballName + ".png";
+    std::string ballPath = ResourcePaths::Root() + "/items/" + ballName + ".png";
     try {
         m_PokeballSprite->SetDrawable(ResourceManager::GetImageStore().Get(ballPath));
     } catch (...) {

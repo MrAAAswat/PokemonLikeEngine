@@ -1,4 +1,6 @@
 #include "TitleScreen.hpp"
+#include "ResourcePaths.hpp"
+#include "SaveSystem.hpp"
 #include "ResourceManager.hpp"
 #include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
@@ -13,8 +15,6 @@
 
 using json = nlohmann::json;
 namespace fs = std::filesystem;
-
-const std::string TitleScreen::SLOT_PREFIX = "save_slot";
 
 // ── Retro Layout Constants (1280x720 Canvas, Center Origin) ───────────────────
 static constexpr float CARD_SPACING = 300.0f; // Snug layout for 4 items total
@@ -52,7 +52,7 @@ void TitleScreen::ScanSlots() {
     for (int i = 0; i < MAX_SLOTS; ++i) {
         SlotInfo& slot = m_Slots[i];
         slot = {};
-        slot.savePath = SLOT_PREFIX + "_" + std::to_string(i) + ".json";
+        slot.savePath = SaveSystem::SlotPath(i);
 
         if (!fs::exists(slot.savePath)) continue;
         std::ifstream f(slot.savePath);
@@ -75,8 +75,8 @@ void TitleScreen::ScanSlots() {
 }
 
 void TitleScreen::BuildUI() {
-    auto bgImg = ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/TitleScreen.png");
-    auto playerImg = ResourceManager::GetImageStore().Get(RESOURCE_DIR "/player/character_000.png");
+    auto bgImg = ResourceManager::GetImageStore().Get(ResourcePath("/UI/TitleScreen.png"));
+    auto playerImg = ResourceManager::GetImageStore().Get(ResourcePath("/player/character_000.png"));
 
     // Cursor Sprite configuration (3x Crisp Integer Scaling)
     m_PlayerCursorObj = std::make_shared<Util::GameObject>();
@@ -97,7 +97,7 @@ void TitleScreen::BuildUI() {
 
     // Title Block Text
     m_TitleText = std::make_shared<Util::Text>(
-        RESOURCE_DIR "/Fonts/power clear.ttf", 64,
+        ResourcePath("/Fonts/power clear.ttf"), 64,
         "POKEMON PROJECT", Util::Color(255, 215, 0));
     m_TitleObj = std::make_shared<Util::GameObject>();
     m_TitleObj->SetDrawable(m_TitleText);
@@ -108,7 +108,7 @@ void TitleScreen::BuildUI() {
 
     // Bottom Navigation HUD
     m_HintText = std::make_shared<Util::Text>(
-        RESOURCE_DIR "/Fonts/power clear.ttf", 20,
+        ResourcePath("/Fonts/power clear.ttf"), 20,
         "<- / -> : Navigate    Z : Select    X : Delete Save    S : Settings",
         Util::Color(220, 220, 220));
     m_HintObj = std::make_shared<Util::GameObject>();
@@ -120,7 +120,7 @@ void TitleScreen::BuildUI() {
 
     // Safety Danger Modal Text
     m_DeletePromptText = std::make_shared<Util::Text>(
-        RESOURCE_DIR "/Fonts/power clear.ttf", 24,
+        ResourcePath("/Fonts/power clear.ttf"), 24,
         "DELETE DATA PERMANENTLY?  Z: YES  X: CANCEL",
         Util::Color(255, 60, 60));
     m_DeletePromptObj = std::make_shared<Util::GameObject>();
@@ -146,7 +146,7 @@ void TitleScreen::RebuildCards() {
     float totalWidth = CARD_SPACING * (m_TotalCards - 1);
     float startX     = -totalWidth / 2.0f;
 
-    auto panelImg = ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/panel_rect.png");
+    auto panelImg = ResourceManager::GetImageStore().Get(ResourcePath("/UI/panel_rect.png"));
 
     for (int i = 0; i < m_TotalCards; ++i) {
         CardUI card;
@@ -191,7 +191,7 @@ void TitleScreen::RebuildCards() {
 
         // Header slot text centered inside the subsegment bounds
         card.nameText = std::make_shared<Util::Text>(
-            RESOURCE_DIR "/Fonts/power clear.ttf", 22,
+            ResourcePath("/Fonts/power clear.ttf"), 22,
             titleStr, Util::Color(20, 20, 20));
         card.nameObj = std::make_shared<Util::GameObject>();
         card.nameObj->SetDrawable(card.nameText);
@@ -202,7 +202,7 @@ void TitleScreen::RebuildCards() {
 
         // Main info block centered inside slot lower sector
         card.detailText = std::make_shared<Util::Text>(
-            RESOURCE_DIR "/Fonts/power clear.ttf", 16,
+            ResourcePath("/Fonts/power clear.ttf"), 16,
             detailStr, Util::Color(70, 70, 70));
         card.detailObj = std::make_shared<Util::GameObject>();
         card.detailObj->SetDrawable(card.detailText);

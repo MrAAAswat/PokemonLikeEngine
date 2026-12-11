@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <vector>
+#include <deque>
 #include <queue>
 #include <sstream>
 
@@ -94,9 +95,34 @@ private:
     void UpdateCursorPosition();
     void UpdateMenuVisibility();
     void SetDialogue(const std::string& text);
-    void HandleEnemyFaint();
-    void AttemptRun();
     void ProcessNextMessage();
+
+    // ── One frame per UI state (true: end the frame, skip UpdateMenuVisibility) ──
+    void UpdateHud();                    // HP/EXP bars and HP text (BattleUI.cpp)
+    void UpdateIntro();                  // slide-in and first animation
+    bool UpdateMainMenu();               // BattleUIFight.cpp
+    bool UpdateMoveMenu();
+    bool UpdateWaitingText();            // BattleUIMessages.cpp
+    bool UpdateBagMenu();                // BattleUIBag.cpp
+    void UpdateCatchAnimation();
+    bool UpdatePokemonMenu();            // BattleUIParty.cpp
+
+    // Fight
+    void MoveGridCursor();               // arrow keys on the 2x2 menus
+    void TryRun();
+    void AskToForgetMove(const BattleEvent& learn);
+    // Bag
+    void OpenBag();
+    void ThrowBall(const std::string& ball);
+    // Party
+    void UseItemOn(const std::shared_ptr<Pokemon>& target);
+    bool SwitchTo(const std::shared_ptr<Pokemon>& next);   // false if refused
+    // Messages
+    void StartMessages();                // WAITING_TEXT, short pause, first message
+    void PlayEvent(const BattleEvent& event);   // any event but a Message
+    void FinishMessages();               // queue empty: next turn, next Pokemon, win, loss
+    void SendOutNextTrainerPokemon();
+    void RefreshEnemySprite();
 
     void BeginBattle(std::vector<std::shared_ptr<Pokemon>> playerParty,
                      std::shared_ptr<Pokemon> enemyPokemon,
@@ -107,6 +133,10 @@ private:
     void RefreshPanels();                // names, status badges and levels
     void RefreshPlayerSprite();
     void PushFront(const std::string& line);
+    // Adds text to the end of the queue, one Message event per line.
+    void QueueMessage(const std::string& text);
+    // Adds events to the end of the queue (messages split per line).
+    void QueueEvents(const BattleEvents& events);
     bool QueueEvolutions();              // true if any party Pokemon evolves
     void UpdateLearnMove();
     void FinishLearnMove(int slot);      // slot < 0: don't learn the move
@@ -211,7 +241,7 @@ private:
 
 
     // ── Dialogue queue ────────────────────────────────────────────────────
-    std::queue<std::string>     m_DialogueQueue;
+    std::deque<BattleEvent>     m_DialogueQueue;   // what is still to show, in order
     BattleManager::TurnResult   m_LastResult;
 
     // ── Animation system ──────────────────────────────────────────────────

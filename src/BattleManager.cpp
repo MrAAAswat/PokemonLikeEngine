@@ -1,8 +1,8 @@
 #include "BattleManager.hpp"
 #include "MoveDatabase.hpp"
+#include "TypeChart.hpp"
 #include "ItemHelper.hpp"
 #include "ItemDatabase.hpp"
-#include <sstream>
 #include "PokemonDatabase.hpp"
 #include "Util/Logger.hpp"
 #include <cstdlib>
@@ -17,106 +17,28 @@ BattleManager::BattleManager(std::shared_ptr<Pokemon> playerPokemon,
       m_PlayerPokemon(playerPokemon),
       m_EnemyPokemon(enemyPokemon),
       m_State(BattleState::SELECTING_ACTION) {
+    if (m_PlayerPokemon) m_PlayerPokemon->ResetStatStages();
+    if (m_EnemyPokemon) m_EnemyPokemon->ResetStatStages();
 }
 
-// ==========================================
-// TYPE EFFECTIVENESS TABLE
-// ==========================================
-static float GetTypeEffectiveness(PokemonType attackType, PokemonType defenderType) {
-    // Returns 0 (immune), 0.5 (not very effective), 1 (normal), 2 (super effective)
-    // Only the non-1.0 matchups are listed — everything else defaults to 1.0
+float BattleManager::StatStageMultiplier(int stage) {
+    return stage >= 0 ? (2.0f + stage) / 2.0f : 2.0f / (2.0f - stage);
+}
 
-    using T = PokemonType;
+float BattleManager::AccuracyStageMultiplier(int stage) {
+    return stage >= 0 ? (3.0f + stage) / 3.0f : 3.0f / (3.0f - stage);
+}
 
-    static const std::unordered_map<PokemonType,
-        std::unordered_map<PokemonType, float>> chart = {
-        { T::FIRE, {
-            { T::GRASS, 2.0f }, { T::ICE, 2.0f }, { T::BUG, 2.0f },
-            { T::FIRE, 0.5f },  { T::WATER, 0.5f }, { T::ROCK, 0.5f },
-            { T::DRAGON, 0.5f }
-        }},
-        { T::WATER, {
-            { T::FIRE, 2.0f }, { T::GROUND, 2.0f }, { T::ROCK, 2.0f },
-            { T::WATER, 0.5f }, { T::GRASS, 0.5f }, { T::DRAGON, 0.5f }
-        }},
-        { T::GRASS, {
-            { T::WATER, 2.0f }, { T::GROUND, 2.0f }, { T::ROCK, 2.0f },
-            { T::FIRE, 0.5f }, { T::GRASS, 0.5f }, { T::POISON, 0.5f },
-            { T::FLYING, 0.5f }, { T::BUG, 0.5f }, { T::DRAGON, 0.5f }
-        }},
-        { T::ELECTRIC, {
-            { T::WATER, 2.0f }, { T::FLYING, 2.0f },
-            { T::ELECTRIC, 0.5f }, { T::GRASS, 0.5f }, { T::DRAGON, 0.5f },
-            { T::GROUND, 0.0f }
-        }},
-        { T::ICE, {
-            { T::GRASS, 2.0f }, { T::GROUND, 2.0f },
-            { T::FLYING, 2.0f }, { T::DRAGON, 2.0f },
-            { T::FIRE, 0.5f }, { T::WATER, 0.5f }, { T::ICE, 0.5f }
-        }},
-        { T::FIGHTING, {
-            { T::NORMAL, 2.0f }, { T::ICE, 2.0f }, { T::ROCK, 2.0f },
-            { T::POISON, 0.5f }, { T::BUG, 0.5f }, { T::FLYING, 0.5f },
-            { T::PSYCHIC, 0.5f },
-            { T::GHOST, 0.0f }
-        }},
-        { T::POISON, {
-            { T::GRASS, 2.0f }, { T::BUG, 2.0f },
-            { T::POISON, 0.5f }, { T::GROUND, 0.5f },
-            { T::ROCK, 0.5f }, { T::GHOST, 0.5f }
-        }},
-        { T::GROUND, {
-            { T::FIRE, 2.0f }, { T::ELECTRIC, 2.0f }, { T::POISON, 2.0f },
-            { T::ROCK, 2.0f },
-            { T::GRASS, 0.5f }, { T::BUG, 0.5f },
-            { T::FLYING, 0.0f }
-        }},
-        { T::FLYING, {
-            { T::GRASS, 2.0f }, { T::FIGHTING, 2.0f }, { T::BUG, 2.0f },
-            { T::ELECTRIC, 0.5f }, { T::ROCK, 0.5f }
-        }},
-        { T::PSYCHIC, {
-            { T::FIGHTING, 2.0f }, { T::POISON, 2.0f },
-            { T::PSYCHIC, 0.5f },
-            { T::GHOST, 0.0f }
-        }},
-        { T::BUG, {
-            { T::GRASS, 2.0f }, { T::POISON, 2.0f }, { T::PSYCHIC, 2.0f },
-            { T::FIRE, 0.5f }, { T::FIGHTING, 0.5f }, { T::FLYING, 0.5f }
-        }},
-        { T::ROCK, {
-            { T::FIRE, 2.0f }, { T::ICE, 2.0f },
-            { T::FLYING, 2.0f }, { T::BUG, 2.0f },
-            { T::FIGHTING, 0.5f }, { T::GROUND, 0.5f }
-        }},
-        { T::GHOST, {
-            { T::GHOST, 2.0f },
-            { T::PSYCHIC, 0.0f },
-            { T::NORMAL, 0.0f }
-        }},
-        { T::DRAGON, {
-            { T::DRAGON, 2.0f }
-        }}
-    };
-
-    auto outer = chart.find(attackType);
-    if (outer == chart.end()) return 1.0f;
-
-    auto inner = outer->second.find(defenderType);
-    if (inner == outer->second.end()) return 1.0f;
-
-    return inner->second;
+// A battle stat after its stage: Attack, Defense, Sp. Atk, Sp. Def or Speed.
+static float StagedStat(const Pokemon& p, BattleStat stat, int value) {
+    return value * BattleManager::StatStageMultiplier(p.GetStatStage(stat));
 }
 
 // ==========================================
 // HELPERS
 // ==========================================
 static float TotalEffectiveness(PokemonType moveType, const Pokemon& defender) {
-    float e = GetTypeEffectiveness(moveType, defender.GetType1());
-    if (defender.GetType2() != PokemonType::NONE) {
-        e *= GetTypeEffectiveness(moveType, defender.GetType2());
-    }
-    return e;
+    return TypeChart::GetEffectiveness(moveType, defender);
 }
 
 static bool HasType(const Pokemon& p, PokemonType t) {
@@ -125,10 +47,6 @@ static bool HasType(const Pokemon& p, PokemonType t) {
 
 static bool Chance(int percent) {
     return (rand() % 100) < percent;
-}
-
-static std::string SyncTag(bool playerSide, int hp) {
-    return std::string(playerSide ? "[SYNC_PLAYER]" : "[SYNC_ENEMY]") + std::to_string(hp);
 }
 
 // ==========================================
@@ -145,19 +63,18 @@ int BattleManager::CalculateDamage(Pokemon* attacker, Pokemon* defender,
     if (move.category == MoveCategory::STATUS) return 0;
     if (move.power <= 0) return 0;
 
-    // 1. Pick correct attack/defense stats based on move category
-    int atk = (move.category == MoveCategory::PHYSICAL)
-              ? attacker->GetAttack()
-              : attacker->GetSpecialAttack();
-
-    int def = (move.category == MoveCategory::PHYSICAL)
-              ? defender->GetDefense()
-              : defender->GetSpecialDefense();
-    def = std::max(1, def);
+    // 1. Pick correct attack/defense stats based on move category, with stat stages
+    const bool physical = move.category == MoveCategory::PHYSICAL;
+    const float atk = physical
+        ? StagedStat(*attacker, BattleStat::ATTACK, attacker->GetAttack())
+        : StagedStat(*attacker, BattleStat::SP_ATTACK, attacker->GetSpecialAttack());
+    const float def = std::max(1.0f, physical
+        ? StagedStat(*defender, BattleStat::DEFENSE, defender->GetDefense())
+        : StagedStat(*defender, BattleStat::SP_DEFENSE, defender->GetSpecialDefense()));
 
     // 2. Gen 1 damage formula
     float base = ((2.0f * attacker->GetLevel() / 5.0f) + 2.0f)
-                 * move.power * ((float)atk / (float)def)
+                 * move.power * (atk / def)
                  / 50.0f + 2.0f;
 
     // 3. STAB (Same Type Attack Bonus) — 1.5x if move type matches attacker type.
@@ -188,9 +105,13 @@ int BattleManager::CalculateDamage(Pokemon* attacker, Pokemon* defender,
 // ==========================================
 // ACCURACY CHECK
 // ==========================================
-static bool AccuracyCheck(int moveAccuracy) {
+static bool AccuracyCheck(int moveAccuracy, const Pokemon& attacker, const Pokemon& defender) {
     if (moveAccuracy <= 0) return true;   // 0 = never misses (Swift, self-targeting moves)
-    return (rand() % 100) < moveAccuracy;
+    const int stage = std::clamp(attacker.GetStatStage(BattleStat::ACCURACY) -
+                                     defender.GetStatStage(BattleStat::EVASION),
+                                 -Pokemon::MAX_STAT_STAGE, Pokemon::MAX_STAT_STAGE);
+    const float chance = moveAccuracy * BattleManager::AccuracyStageMultiplier(stage);
+    return (rand() % 100) < chance;
 }
 
 // ==========================================
@@ -215,26 +136,20 @@ BattleManager::TurnResult BattleManager::SelectAction(Action action) {
     switch (action) {
         case Action::FIGHT:
             m_State = BattleState::SELECTING_MOVE;
-            result.message = "Choose a move!";
+            result.Say("Choose a move!");
             break;
 
         case Action::RUN:
-            if (m_IsWildBattle) {
-                // Simple run formula — always succeeds for now
-                m_State = BattleState::BATTLE_WON;
-                result.message = "Got away safely!";
-            } else {
-                result.message = "Can't escape from a trainer battle!";
-            }
+            result = TryEscape();
             break;
 
         case Action::BAG:
-            result.message = "Choose an item!";
+            result.Say("Choose an item!");
             // BattleUI handles switching to bag screen
             break;
 
         case Action::POKEMON:
-            result.message = "Choose a Pokemon!";
+            result.Say("Choose a Pokemon!");
             // BattleUI handles switching to party screen
             break;
     }
@@ -246,7 +161,7 @@ BattleManager::TurnResult BattleManager::SelectAction(Action action) {
 // SPEED & STATE
 // ==========================================
 int BattleManager::EffectiveSpeed(const Pokemon& pokemon) const {
-    int speed = pokemon.GetSpeed();
+    int speed = static_cast<int>(StagedStat(pokemon, BattleStat::SPEED, pokemon.GetSpeed()));
     if (pokemon.GetStatus() == StatusCondition::PARALYSIS) speed /= 2;
     return speed;
 }
@@ -262,10 +177,7 @@ void BattleManager::UpdateStateFromResult(const TurnResult& result) {
 }
 
 static void Append(BattleManager::TurnResult& into, const BattleManager::TurnResult& from) {
-    if (!from.message.empty()) {
-        if (!into.message.empty()) into.message += "\n";
-        into.message += from.message;
-    }
+    into.events.insert(into.events.end(), from.events.begin(), from.events.end());
     into.playerFainted = into.playerFainted || from.playerFainted;
     into.enemyFainted  = into.enemyFainted  || from.enemyFainted;
     into.expGained    += from.expGained;
@@ -282,17 +194,21 @@ BattleManager::TurnResult BattleManager::SelectMove(int moveIndex) {
 
     if (struggle) {
         moveIndex = -1;
-        result.message = m_PlayerPokemon->GetName() + " has no moves left!";
+        result.Say(m_PlayerPokemon->GetName() + " has no moves left!");
     } else if (moveIndex < 0 || moveIndex >= (int)moves.size()) {
-        result.message = "No move in that slot!";
+        result.Say("No move in that slot!");
         return result;
     } else if (m_PlayerPokemon->GetMovePP(moveIndex) <= 0) {
-        result.message = "There's no PP left for this move!";
+        result.Say("There's no PP left for this move!");
         return result;
     }
 
     // --- SPEED CHECK: faster Pokemon attacks first ---
-    bool playerGoesFirst = EffectiveSpeed(*m_PlayerPokemon) >= EffectiveSpeed(*m_EnemyPokemon);
+    // Speed ties are a coin flip.
+    const int playerSpeed = EffectiveSpeed(*m_PlayerPokemon);
+    const int enemySpeed  = EffectiveSpeed(*m_EnemyPokemon);
+    bool playerGoesFirst = playerSpeed > enemySpeed ||
+                           (playerSpeed == enemySpeed && Chance(50));
 
     if (playerGoesFirst) {
         Append(result, ExecuteMove(true, moveIndex));
@@ -314,32 +230,32 @@ BattleManager::TurnResult BattleManager::SelectMove(int moveIndex) {
 // ==========================================
 // STATUS CONDITIONS
 // ==========================================
-bool BattleManager::CanAct(Pokemon& pokemon, std::string& msg) {
+bool BattleManager::CanAct(Pokemon& pokemon, TurnResult& result) {
     const std::string name = pokemon.GetName();
 
     switch (pokemon.GetStatus()) {
         case StatusCondition::SLEEP:
             if (pokemon.GetSleepTurns() > 0) {
                 pokemon.SetSleepTurns(pokemon.GetSleepTurns() - 1);
-                msg += name + " is fast asleep.";
+                result.Say(name + " is fast asleep.");
                 return false;
             }
             pokemon.CureStatus();
-            msg += name + " woke up!\n";
+            result.Say(name + " woke up!");
             return true;
 
         case StatusCondition::FREEZE:
             if (Chance(20)) {
                 pokemon.CureStatus();
-                msg += name + " thawed out!\n";
+                result.Say(name + " thawed out!");
                 return true;
             }
-            msg += name + " is frozen solid!";
+            result.Say(name + " is frozen solid!");
             return false;
 
         case StatusCondition::PARALYSIS:
             if (Chance(25)) {
-                msg += name + " is paralyzed! It can't move!";
+                result.Say(name + " is paralyzed! It can't move!");
                 return false;
             }
             return true;
@@ -347,6 +263,25 @@ bool BattleManager::CanAct(Pokemon& pokemon, std::string& msg) {
         default:
             return true;
     }
+}
+
+bool BattleManager::ApplyStatChanges(Pokemon& target, const MoveData& move, bool isStatusMove,
+                                     TurnResult& result) {
+    bool changed = false;
+    for (const auto& [stat, delta] : move.statChanges) {
+        const int applied = target.ChangeStatStage(stat, delta);
+        const std::string who = target.GetName() + "'s " + BattleStatName(stat);
+        if (applied > 0) {
+            result.Say(who + (applied >= 3 ? " rose drastically!" : applied == 2 ? " rose sharply!" : " rose!"));
+        } else if (applied < 0) {
+            result.Say(who + (applied <= -3 ? " severely fell!" : applied == -2 ? " harshly fell!" : " fell!"));
+        } else if (isStatusMove) {
+            // Only a move used for its stat change says it can't go further.
+            result.Say(who + (delta > 0 ? " won't go any higher!" : " won't go any lower!"));
+        }
+        changed = changed || applied != 0;
+    }
+    return changed;
 }
 
 std::string BattleManager::TryInflictStatus(Pokemon& target, const MoveData& move, bool isStatusMove) {
@@ -405,8 +340,8 @@ void BattleManager::ApplyEndOfTurn(TurnResult& result) {
         }
 
         p.TakeDamage(damage);
-        result.message += "\n" + text;
-        result.message += "\n" + SyncTag(playerSide, p.GetCurrentHP());
+        result.Say(text);
+        result.Add(BattleEvent::Hp(playerSide, p.GetCurrentHP()));
         if (p.IsFainted()) HandleFaint(playerSide, result);
     }
 }
@@ -416,7 +351,7 @@ void BattleManager::ApplyEndOfTurn(TurnResult& result) {
 // ==========================================
 void BattleManager::HandleFaint(bool playerSide, TurnResult& result) {
     Pokemon& p = playerSide ? *m_PlayerPokemon : *m_EnemyPokemon;
-    result.message += "\n" + p.GetName() + " fainted!";
+    result.Say(p.GetName() + " fainted!");
     if (playerSide) {
         result.playerFainted = true;
     } else {
@@ -432,30 +367,27 @@ void BattleManager::AwardExp(TurnResult& result) {
     Pokemon& player = *m_PlayerPokemon;
     int exp = PokemonDatabase::ExpYield(*m_EnemyPokemon, !m_IsWildBattle);
     result.expGained += exp;
-    result.message += "\n" + player.GetName() + " gained " + std::to_string(exp) + " EXP!";
-    result.message += LevelUpMessages(player, player.GainExp(exp));
+    result.Say(player.GetName() + " gained " + std::to_string(exp) + " EXP!");
+    for (auto& e : LevelUpEvents(player, player.GainExp(exp))) result.Add(std::move(e));
 }
 
-std::string BattleManager::LevelUpMessages(Pokemon& pokemon, const std::vector<int>& levels, int partyIndex) {
-    std::string text;
+BattleEvents BattleManager::LevelUpEvents(Pokemon& pokemon, const std::vector<int>& levels, int partyIndex) {
+    BattleEvents events;
     for (int level : levels) {
-        text += "\n[LEVEL_UP]";
-        text += "\n" + pokemon.GetName() + " grew to Lv. " + std::to_string(level) + "!";
+        events.push_back(BattleEvent::LevelUp());
+        events.push_back(BattleEvent::Message(pokemon.GetName() + " grew to Lv. " + std::to_string(level) + "!"));
 
         for (const std::string& move : PokemonDatabase::GetMovesLearnedAt(pokemon.GetName(), level)) {
             if (pokemon.KnowsMove(move)) continue;
             if (pokemon.LearnMove(move)) {
-                text += "\n" + pokemon.GetName() + " learned " + move + "!";
+                events.push_back(BattleEvent::Message(pokemon.GetName() + " learned " + move + "!"));
             } else {
-                // Four moves already: BattleUI asks which one to forget.
-                // "[LEARN_MOVE]<partyIndex>|<move>" for a benched Pokemon.
-                text += "\n[LEARN_MOVE]";
-                if (partyIndex >= 0) text += std::to_string(partyIndex) + "|";
-                text += move;
+                // Four moves already: the UI asks which one to forget.
+                events.push_back(BattleEvent::LearnMove(move, partyIndex));
             }
         }
     }
-    return text;
+    return events;
 }
 
 // ==========================================
@@ -465,14 +397,9 @@ BattleManager::TurnResult BattleManager::ExecuteMove(bool attackerIsPlayer, int 
     TurnResult result;
     Pokemon& attacker = attackerIsPlayer ? *m_PlayerPokemon : *m_EnemyPokemon;
     Pokemon& defender = attackerIsPlayer ? *m_EnemyPokemon  : *m_PlayerPokemon;
-    const std::string target = attackerIsPlayer ? "TARGET_ENEMY" : "TARGET_PLAYER";
 
     // 1. Sleep / freeze / paralysis may stop the move
-    std::string pre;
-    if (!CanAct(attacker, pre)) {
-        result.message = pre;
-        return result;
-    }
+    if (!CanAct(attacker, result)) return result;
 
     const bool struggle = moveIndex < 0;
     const std::string moveName = struggle ? STRUGGLE_MOVE : attacker.GetMoves()[moveIndex];
@@ -481,54 +408,68 @@ BattleManager::TurnResult BattleManager::ExecuteMove(bool attackerIsPlayer, int 
     if (!attackerIsPlayer) m_LastEnemyMove = moveName;
 
     // 2. "used" text comes first
-    result.message = pre + attacker.GetName() + " used " + moveName + "!";
+    result.Say(attacker.GetName() + " used " + moveName + "!");
 
     // 3. Accuracy Check
-    if (!AccuracyCheck(move.accuracy)) {
-        result.message += "\n" + attacker.GetName() + "'s attack missed!";
+    if (!AccuracyCheck(move.accuracy, attacker, defender)) {
+        result.Say(attacker.GetName() + "'s attack missed!");
         return result;
     }
 
-    // 4. Animation tag (after text, before damage) — BattleManager owns the tag
-    result.message += "\n[ANIM:" + move.animation_key + ":" + target + "]";
+    // 4. Animation (after the "used" text, before damage)
+    result.Add(BattleEvent::Animation(move.animation_key, /*targetIsPlayer=*/!attackerIsPlayer));
 
     // 5. Status moves: apply their effect and stop
     if (move.category == MoveCategory::STATUS) {
+        bool hasEffect = false;
         if (move.effect != StatusCondition::NONE) {
+            hasEffect = true;
             std::string statusMsg = TryInflictStatus(defender, move, true);
-            if (!statusMsg.empty()) result.message += "\n" + statusMsg;
+            if (!statusMsg.empty()) result.Say(statusMsg);
         }
+        if (!move.statChanges.empty()) {
+            hasEffect = true;
+            ApplyStatChanges(move.statsSelf ? attacker : defender, move, true, result);
+        }
+        // Moves whose mechanic isn't implemented yet (see their "note" in moves.json)
+        if (!hasEffect) result.Say("But nothing happened!");
         return result;
     }
 
     // 6. Damage Calculation & Application
     int damage = CalculateDamage(&attacker, &defender, moveName);
     defender.TakeDamage(damage);
-    result.message += "\n" + SyncTag(!attackerIsPlayer, defender.GetCurrentHP());
+    result.Add(BattleEvent::Hp(!attackerIsPlayer, defender.GetCurrentHP()));
 
     // 7. Effectiveness
     std::string effMsg = EffectivenessMessage(move.type, &defender);
-    if (!effMsg.empty()) result.message += "\n" + effMsg;
+    if (!effMsg.empty()) result.Say(effMsg);
 
     // 8. Secondary effects
     if (damage > 0 && !defender.IsFainted()) {
         if (defender.GetStatus() == StatusCondition::FREEZE && move.type == PokemonType::FIRE) {
             defender.CureStatus();
-            result.message += "\n" + defender.GetName() + " thawed out!";
+            result.Say(defender.GetName() + " thawed out!");
         } else if (move.effect != StatusCondition::NONE && Chance(move.effectChance)) {
             std::string statusMsg = TryInflictStatus(defender, move, false);
-            if (!statusMsg.empty()) result.message += "\n" + statusMsg;
+            if (!statusMsg.empty()) result.Say(statusMsg);
         }
     }
 
-    // 9. Struggle recoil: a quarter of the user's max HP
-    if (struggle && damage > 0) {
-        attacker.TakeDamage(std::max(1, attacker.GetMaxHP() / 4));
-        result.message += "\n" + attacker.GetName() + " is damaged by recoil!";
-        result.message += "\n" + SyncTag(attackerIsPlayer, attacker.GetCurrentHP());
+    // 9. Stat changes from a damaging move (Psychic, Bubble, Close Combat, ...)
+    if (!move.statChanges.empty() && damage > 0 && Chance(move.statChance)) {
+        Pokemon& target = move.statsSelf ? attacker : defender;
+        if (!target.IsFainted()) ApplyStatChanges(target, move, false, result);
     }
 
-    // 10. Faint Check
+    // 10. Struggle recoil: a quarter of the user's max HP
+    if (struggle && damage > 0) {
+        attacker.TakeDamage(std::max(1, attacker.GetMaxHP() / 4));
+        result.Say(attacker.GetName() + " is damaged by recoil!");
+        result.Add(BattleEvent::Hp(attackerIsPlayer, attacker.GetCurrentHP()));
+    }
+
+    // 11. Faint Check
     if (defender.IsFainted()) HandleFaint(!attackerIsPlayer, result);
     if (attacker.IsFainted()) HandleFaint(attackerIsPlayer, result);
 
@@ -538,14 +479,83 @@ BattleManager::TurnResult BattleManager::ExecuteMove(bool attackerIsPlayer, int 
 // ==========================================
 // ENEMY TURN
 // ==========================================
+float BattleManager::ExpectedDamageScore(const Pokemon& attacker, const Pokemon& defender,
+                                         const std::string& moveName) {
+    if (!MoveDatabase::HasMove(moveName)) return 0.0f;
+    const MoveData& move = MoveDatabase::GetMove(moveName);
+    if (move.category == MoveCategory::STATUS || move.power <= 0) return 0.0f;
+
+    const bool physical = move.category == MoveCategory::PHYSICAL;
+    const float atk = physical
+        ? StagedStat(attacker, BattleStat::ATTACK, attacker.GetAttack())
+        : StagedStat(attacker, BattleStat::SP_ATTACK, attacker.GetSpecialAttack());
+    const float def = std::max(1.0f, physical
+        ? StagedStat(defender, BattleStat::DEFENSE, defender.GetDefense())
+        : StagedStat(defender, BattleStat::SP_DEFENSE, defender.GetSpecialDefense()));
+    const float stab = HasType(attacker, move.type) ? 1.5f : 1.0f;
+    const float accuracy = move.accuracy <= 0 ? 1.0f : move.accuracy / 100.0f;
+
+    return move.power * stab * TotalEffectiveness(move.type, defender) * accuracy * (atk / def);
+}
+
 int BattleManager::ChooseEnemyMove() const {
-    // Random choice among moves with PP left; Struggle (-1) if there are none.
+    // Moves with PP left; Struggle (-1) if there are none.
+    const auto moves = m_EnemyPokemon->GetMoves();
     std::vector<int> usable;
-    for (int i = 0; i < (int)m_EnemyPokemon->GetMoves().size(); ++i) {
+    for (int i = 0; i < (int)moves.size(); ++i) {
         if (m_EnemyPokemon->GetMovePP(i) > 0) usable.push_back(i);
     }
     if (usable.empty()) return -1;
-    return usable[rand() % usable.size()];
+
+    // Wild Pokemon pick at random.
+    if (m_IsWildBattle) return usable[rand() % usable.size()];
+
+    // Trainers pick the move with the highest expected damage, breaking ties
+    // at random. If nothing does damage (only status moves, or every move is
+    // resisted to 0x), fall back to a random usable move.
+    float bestScore = 0.0f;
+    std::vector<int> best;
+    for (int i : usable) {
+        float score = ExpectedDamageScore(*m_EnemyPokemon, *m_PlayerPokemon, moves[i]);
+        if (score > bestScore) {
+            bestScore = score;
+            best = {i};
+        } else if (score > 0.0f && score == bestScore) {
+            best.push_back(i);
+        }
+    }
+    if (best.empty()) return usable[rand() % usable.size()];
+    return best[rand() % best.size()];
+}
+
+// ==========================================
+// RUNNING AWAY
+// ==========================================
+BattleManager::TurnResult BattleManager::TryEscape() {
+    TurnResult result;
+    if (!m_IsWildBattle) {
+        result.Say("You can't run from a trainer battle!");
+        return result;
+    }
+
+    // Main-series formula (Gen III+): always escape if at least as fast,
+    // otherwise odds = playerSpeed * 128 / enemySpeed + 30 * attempts, out of 256.
+    ++m_EscapeAttempts;
+    const int playerSpeed = EffectiveSpeed(*m_PlayerPokemon);
+    const int enemySpeed  = std::max(1, EffectiveSpeed(*m_EnemyPokemon));
+    const int odds = playerSpeed * 128 / enemySpeed + 30 * m_EscapeAttempts;
+
+    if (playerSpeed >= enemySpeed || odds > 255 || rand() % 256 < odds) {
+        m_State = BattleState::BATTLE_ESCAPED;
+        result.Say("Got away safely!");
+        return result;
+    }
+
+    // A failed escape uses up the turn: the enemy attacks.
+    result.Say("Can't escape!");
+    Append(result, ExecuteEnemyAction());
+    UpdateStateFromResult(result);
+    return result;
 }
 
 BattleManager::TurnResult BattleManager::ExecuteEnemyAction() {
@@ -570,19 +580,19 @@ BattleManager::TurnResult BattleManager::ThrowBall() {
     TurnResult result;
 
     if (!m_IsWildBattle) {
-        result.message = "You can't catch a trainer's Pokemon!";
+        result.Say("You can't catch a trainer's Pokemon!");
         return result;
     }
 
     if (TryCatchPokemon(m_EnemyPokemon, 1.0f)) {
         m_State = BattleState::BATTLE_WON;
-        result.message = m_EnemyPokemon->GetName() + " was caught!";
+        result.Say(m_EnemyPokemon->GetName() + " was caught!");
         result.enemyFainted = true; // Reuse this flag to signal "battle over"
     } else {
-        result.message = m_EnemyPokemon->GetName() + " broke free!";
+        result.Say(m_EnemyPokemon->GetName() + " broke free!");
         // Enemy gets a free attack after breaking out
         TurnResult enemyTurn = ExecuteEnemyMove();
-        result.message += "\n" + enemyTurn.message;
+        result.events.insert(result.events.end(), enemyTurn.events.begin(), enemyTurn.events.end());
         result.playerFainted = enemyTurn.playerFainted;
     }
 
@@ -639,7 +649,7 @@ void BattleManager::UseItem(std::shared_ptr<Character> player,
     if (ItemDatabase::IsBall(itemName)) {
 
         if (!m_IsWildBattle) {
-            m_MessageQueue.push("You can't catch a trainer's Pokemon!");
+            m_PendingEvents.push_back(BattleEvent::Message("You can't catch a trainer's Pokemon!"));
             return;
         }
 
@@ -647,9 +657,9 @@ void BattleManager::UseItem(std::shared_ptr<Character> player,
 
         if (TryCatchPokemon(m_EnemyPokemon, multiplier)) {
             m_State = BattleState::BATTLE_WON;
-            m_MessageQueue.push(m_EnemyPokemon->GetName() + " was caught!");
+            m_PendingEvents.push_back(BattleEvent::Message(m_EnemyPokemon->GetName() + " was caught!"));
         } else {
-            m_MessageQueue.push(m_EnemyPokemon->GetName() + " broke free!");
+            m_PendingEvents.push_back(BattleEvent::Message(m_EnemyPokemon->GetName() + " broke free!"));
             m_State = BattleState::EXECUTING_ENEMY_TURN;
         }
         return;
@@ -659,7 +669,7 @@ void BattleManager::UseItem(std::shared_ptr<Character> player,
     // ALL OTHER ITEMS – delegate to helper
     // ==========================================
     ItemHelper::UseResult used = ItemHelper::ApplyEffect(player, target, itemName);
-    m_MessageQueue.push(used.message);
+    m_PendingEvents.push_back(BattleEvent::Message(used.message));
     const bool success = used.success;
 
     if (success && !used.levelsGained.empty()) {
@@ -670,18 +680,14 @@ void BattleManager::UseItem(std::shared_ptr<Character> player,
             auto it = std::find(party.begin(), party.end(), target);
             if (it != party.end()) partyIndex = static_cast<int>(it - party.begin());
         }
-        std::string text = LevelUpMessages(*target, used.levelsGained, partyIndex);
-        std::stringstream ss(text);
-        std::string line;
-        while (std::getline(ss, line, '\n')) {
-            if (!line.empty()) m_MessageQueue.push(line);
-        }
+        for (auto& e : LevelUpEvents(*target, used.levelsGained, partyIndex))
+            m_PendingEvents.push_back(std::move(e));
     }
 
     if (success) {
-        // If the target is the active Pokémon, push a sync tag for HP update
+        // If the target is the active Pokémon, animate its HP bar
         if (target && target == m_PlayerPokemon) {
-            m_MessageQueue.push("[SYNC_PLAYER]" + std::to_string(target->GetCurrentHP()));
+            m_PendingEvents.push_back(BattleEvent::Hp(true, target->GetCurrentHP()));
         }
         // In battle, using an item always costs a turn
         m_State = BattleState::EXECUTING_ENEMY_TURN;
@@ -692,13 +698,13 @@ void BattleManager::UseItem(std::shared_ptr<Character> player,
 void BattleManager::SwitchPlayerPokemon(int partyIndex, std::shared_ptr<Character> player) {
     auto& party = player->GetParty();
     if (partyIndex < 0 || partyIndex >= static_cast<int>(party.size())) {
-        m_MessageQueue.push("Invalid Pokémon!");
+        m_PendingEvents.push_back(BattleEvent::Message("Invalid Pokémon!"));
         return;
     }
 
     auto newPokemon = party[partyIndex];
     if (newPokemon->IsFainted()) {
-        m_MessageQueue.push(newPokemon->GetName() + " is unable to battle!");
+        m_PendingEvents.push_back(BattleEvent::Message(newPokemon->GetName() + " is unable to battle!"));
         return;
     }
 
@@ -707,10 +713,10 @@ void BattleManager::SwitchPlayerPokemon(int partyIndex, std::shared_ptr<Characte
 
     // Perform switch
     m_PlayerPokemon = newPokemon;
+    m_PlayerPokemon->ResetStatStages();
 
-    // Push messages
-    m_MessageQueue.push("Go! " + m_PlayerPokemon->GetName() + "!");
-    m_MessageQueue.push("[SYNC_PLAYER]" + std::to_string(m_PlayerPokemon->GetCurrentHP()));
+    m_PendingEvents.push_back(BattleEvent::Message("Go! " + m_PlayerPokemon->GetName() + "!"));
+    m_PendingEvents.push_back(BattleEvent::Hp(true, m_PlayerPokemon->GetCurrentHP()));
 
     // Determine next state
     if (!wasActiveFainted) {
@@ -720,4 +726,10 @@ void BattleManager::SwitchPlayerPokemon(int partyIndex, std::shared_ptr<Characte
         // If it fainted, switch happens without enemy turn; back to action menu
         m_State = BattleState::SELECTING_ACTION;
     }
+}
+
+BattleEvents BattleManager::TakePendingEvents() {
+    BattleEvents out;
+    out.swap(m_PendingEvents);
+    return out;
 }

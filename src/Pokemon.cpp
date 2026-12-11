@@ -18,6 +18,13 @@ int Pokemon::ExpToNextLevel(int level) {
     return 3 * level * level + 3 * level + 1;
 }
 
+int Pokemon::ChangeStatStage(BattleStat stat, int delta) {
+    int& stage = m_StatStages[static_cast<int>(stat)];
+    const int before = stage;
+    stage = std::clamp(stage + delta, -MAX_STAT_STAGE, MAX_STAT_STAGE);
+    return stage - before;
+}
+
 void Pokemon::SetBaseStats(const BaseStats& base) {
     m_Base = base;
     m_HasBaseStats = true;

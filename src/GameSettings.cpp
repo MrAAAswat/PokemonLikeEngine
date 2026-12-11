@@ -1,4 +1,5 @@
 #include "GameSettings.hpp"
+#include "ResourcePaths.hpp"
 #include "Util/BGM.hpp"
 #include "Util/Logger.hpp"
 
@@ -8,15 +9,19 @@
 
 using json = nlohmann::json;
 
+std::string GameSettings::FilePath() {
+    return ResourcePaths::UserFile("settings.json");
+}
+
 void GameSettings::Load() {
-    std::ifstream f(FILE_PATH);
+    std::ifstream f(FilePath());
     if (f.is_open()) {
         try {
             json j;
             f >> j;
             s_Volume = std::clamp(j.value("volume", s_Volume), 0, 100);
         } catch (const std::exception& e) {
-            LOG_WARN("GameSettings: could not parse {}: {}", FILE_PATH, e.what());
+            LOG_WARN("GameSettings: could not parse {}: {}", FilePath(), e.what());
         }
     }
     ApplyVolume();
@@ -25,9 +30,9 @@ void GameSettings::Load() {
 void GameSettings::Save() {
     json j;
     j["volume"] = s_Volume;
-    std::ofstream f(FILE_PATH);
+    std::ofstream f(FilePath());
     if (!f.is_open()) {
-        LOG_ERROR("GameSettings: could not write {}", FILE_PATH);
+        LOG_ERROR("GameSettings: could not write {}", FilePath());
         return;
     }
     f << j.dump(4);

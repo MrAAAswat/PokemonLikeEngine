@@ -2,11 +2,12 @@
 #define RandomEncounters_HPP
 
 #include <vector>
+#include "ResourcePaths.hpp"
 #include <string>
 #include <unordered_map>
 #include <fstream>
 #include <iostream>
-#include "GameConfig.hpp"            // for RESOURCE_DIR (and DATA_DIR)
+#include "GameConfig.hpp"
 #include "nlohmann/json.hpp"        // JSON library
 
 namespace RandomEncounters {
@@ -27,7 +28,7 @@ namespace RandomEncounters {
             loaded = true;
 
             // Build path to the JSON file (same location as tiles.json, props.json, etc.)
-            const std::string path = std::string(RESOURCE_DIR) + "/data/encounters.json";
+            const std::string path = ResourcePaths::Root() + "/data/encounters.json";
 
             std::ifstream file(path);
             if (!file.is_open()) {

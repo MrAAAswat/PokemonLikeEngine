@@ -17,7 +17,7 @@
     {
       "id": 51,
       "texture": "PokeBall.png",
-      "shopTexture": "POKEBALL.png",
+      "shopTexture": "Pokeball.png",
       "name": "Pokeball",
       "category": "POKEBALLS",
       "effect": {

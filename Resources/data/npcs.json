@@ -465,7 +465,7 @@
 },
     {
       "id": 116,
-      "texture": "Pokeball",
+      "texture": "PokeBall",
       "visualOffsetY": -16.0,
       "zIndex": 0.9,
       "dynamicZ": true,
@@ -495,7 +495,7 @@
     },
     {
       "id": 117,
-      "texture": "Pokeball",
+      "texture": "PokeBall",
       "visualOffsetY": -16.0,
       "zIndex": 0.9,
       "dynamicZ": true,

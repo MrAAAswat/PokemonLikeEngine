@@ -1,17 +1,18 @@
 #include "SettingsMenu.hpp"
+#include "ResourcePaths.hpp"
 #include "GameSettings.hpp"
 #include "ResourceManager.hpp"
 #include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
 #include "Util/Color.hpp"
 
-static const std::string FONT = RESOURCE_DIR "/Fonts/micross.ttf";
+static const std::string FONT = ResourcePath("/Fonts/micross.ttf");
 
 SettingsMenu::SettingsMenu(std::shared_ptr<Util::Renderer> renderer)
     : m_Renderer(std::move(renderer))
 {
     m_Box = std::make_shared<Util::GameObject>();
-    m_Box->SetDrawable(ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/MenuBoxUI.png"));
+    m_Box->SetDrawable(ResourceManager::GetImageStore().Get(ResourcePath("/UI/MenuBoxUI.png")));
     m_Box->m_Transform.scale = {1.4f, 0.6f};    // 480x560 -> 672x336
     m_Box->SetZIndex(Z_BOX);
     m_Renderer->AddChild(m_Box);
@@ -24,7 +25,7 @@ SettingsMenu::SettingsMenu(std::shared_ptr<Util::Renderer> renderer)
         Util::Color(110, 110, 110)), 0.0f, -125.0f);
 
     m_CursorObj = std::make_shared<Util::GameObject>();
-    m_CursorObj->SetDrawable(ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/Cursor.png"));
+    m_CursorObj->SetDrawable(ResourceManager::GetImageStore().Get(ResourcePath("/UI/Cursor.png")));
     m_CursorObj->m_Transform.scale = {2.5f, 2.5f};
     m_CursorObj->SetZIndex(Z_TEXT);
     m_Renderer->AddChild(m_CursorObj);

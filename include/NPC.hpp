@@ -37,7 +37,9 @@ struct NPCDialogueEntry {
 // ============================================================
 //  NPC
 // ============================================================
-class NPC : public Character {
+// NPCs are owned by Map (shared_ptr) and destroyed when a level loads. Code
+// that keeps one beyond the current frame holds a std::weak_ptr.
+class NPC : public Character, public std::enable_shared_from_this<NPC> {
 public:
     NPC(float x, float y, const std::string& spritePath, bool visible = true);
 

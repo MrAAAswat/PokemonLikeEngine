@@ -1,4 +1,5 @@
 #include "BattleUI.hpp"
+#include "ResourcePaths.hpp"
 #include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
 #include "Util/Image.hpp"
@@ -10,9 +11,9 @@
 #include <cstdlib> // For rand()
 #include <algorithm> // For std::clamp
 
-const std::string POKEMON_RES = std::string(RESOURCE_DIR) + "/Pokemon/";
-const std::string BATTLE_RES = std::string(RESOURCE_DIR) + "/battle/";
-const std::string FONT_PATH = std::string(RESOURCE_DIR) + "/Fonts/PokemonClassic.ttf"; 
+const std::string POKEMON_RES = ResourcePaths::Root() + "/Pokemon/";
+const std::string BATTLE_RES = ResourcePaths::Root() + "/battle/";
+const std::string FONT_PATH = ResourcePaths::Root() + "/Fonts/PokemonClassic.ttf"; 
 
 BattleUI::BattleUI(std::shared_ptr<Util::Renderer> renderer) 
     : m_Renderer(renderer) 
@@ -259,7 +260,7 @@ void BattleUI::BeginBattle(std::vector<std::shared_ptr<Pokemon>> playerParty,
     m_LearnMoveChoosing = false;
     m_PendingLearnMove.clear();
     m_LearnMoveTarget.reset();
-    while (!m_DialogueQueue.empty()) m_DialogueQueue.pop();
+    m_DialogueQueue.clear();
     
     m_Animator->ResetState(BattleSide::PLAYER);
     m_Animator->ResetState(BattleSide::ENEMY);
@@ -307,11 +308,10 @@ void BattleUI::BeginBattle(std::vector<std::shared_ptr<Pokemon>> playerParty,
 
     SetDialogue("What will you do?"); 
     
-    std::string enemyName = wildPokemon->GetName();
-    std::transform(enemyName.begin(), enemyName.end(), enemyName.begin(), ::tolower);
-    
-    std::string playerName = startingPokemon->GetName();
-    std::transform(playerName.begin(), playerName.end(), playerName.begin(), ::tolower);
+    // Sprite files are named exactly like the species ("Bulbasaur_front_1.png");
+    // Linux file names are case-sensitive.
+    const std::string enemyName  = wildPokemon->GetName();
+    const std::string playerName = startingPokemon->GetName();
 
     m_EnemyFrame1 = ResourceManager::GetImageStore().Get(POKEMON_RES + enemyName + "_front_1.png");
     m_EnemyFrame2 = ResourceManager::GetImageStore().Get(POKEMON_RES + enemyName + "_front_2.png");
@@ -385,36 +385,38 @@ void BattleUI::BeginBattle(std::vector<std::shared_ptr<Pokemon>> playerParty,
     }
 }
 
-// ============================================================================
-// BattleUI::Update() — Patched
-//
-// Changes from original:
-//   [Bug 1 FIX] Removed the direct `m_AnimPlayer->Update(16.6f)` block.
-//               BattleAnimator now owns the only AnimationPlayer and its clock.
-//
-//   [Bug 2 FIX] PlayAttackEffect() now receives a lambda that sets
-//               m_IsMoveAnimating = false when the last animation frame fires.
-//               This was the freeze/deadlock: the flag was set to true but
-//               never reset, permanently blocking WAITING_TEXT progression.
-//
-//   [No other logic changed] All state machine branches, queue handling,
-//               HP/EXP bar updates, and input handling are identical to the
-//               original. Only the two targeted lines are touched.
-// ============================================================================
-
+// One frame of the battle screen. Each state's handler returns true to end
+// the frame straight away (it skips the menu-visibility refresh below).
+//   Fight menus, move learning: BattleUIFight.cpp
+//   Bag and catching:            BattleUIBag.cpp
+//   Party menu:                  BattleUIParty.cpp
+//   Event queue, win/loss:       BattleUIMessages.cpp
 bool BattleUI::Update() {
     if (!m_IsVisible) return false;
 
-    // ==========================================
-    // 1. UPDATE ANIMATOR
-    // ==========================================
+    // BattleAnimator owns the only AnimationPlayer and its clock.
     if (!m_IsSlidingIn && !m_IsIntroAnimating) {
         m_Animator->Update(16.6f);
     }
+    UpdateHud();
 
-    // ==========================================
-    // 2. DYNAMIC UI UPDATES (SMOOTH BARS)
-    // ==========================================
+    bool endFrame = false;
+    switch (m_UIState) {
+        case UIState::ANIMATING:       UpdateIntro(); break;
+        case UIState::MAIN_MENU:       endFrame = UpdateMainMenu(); break;
+        case UIState::MOVE_MENU:       endFrame = UpdateMoveMenu(); break;
+        case UIState::WAITING_TEXT:    endFrame = UpdateWaitingText(); break;
+        case UIState::BAG_MENU:        endFrame = UpdateBagMenu(); break;
+        case UIState::POKEMON_MENU:    endFrame = UpdatePokemonMenu(); break;
+        case UIState::LEARN_MOVE:      UpdateLearnMove(); break;
+        case UIState::CATCH_ANIMATION: UpdateCatchAnimation(); break;
+    }
+    if (!endFrame) UpdateMenuVisibility();
+    return true;
+}
+
+// HP and EXP bars ease toward the Pokemon's real values.
+void BattleUI::UpdateHud() {
     float targetEXPPercent = m_DisplayPlayerEXPPercent;
 
     if (m_PlayerPokemon && m_EnemyPokemon) {
@@ -452,606 +454,47 @@ bool BattleUI::Update() {
         UpdateBar(m_PlayerHPBar,  m_DisplayPlayerHPPercent,   375.0f, -60.0f,  5.0f, true);
         UpdateBar(m_PlayerEXPBar, m_DisplayPlayerEXPPercent,  145.0f, -128.0f, 2.0f, false);
     }
+}
 
-    // ==========================================
-    // STATE 1: INTRO ANIMATION
-    // ==========================================
-    if (m_UIState == UIState::ANIMATING) {
-        if (m_IsSlidingIn) {
-            m_SlideTimer++;
-            m_PlayerSprite->m_Transform.translation.x += 15.0f;
-            m_EnemyBase->m_Transform.translation.x   -= 15.0f;
-            m_EnemySprite->m_Transform.translation.x -= 15.0f;
+// Sprites slide in, then both Pokemon animate once before the command menu.
+void BattleUI::UpdateIntro() {
+    if (m_IsSlidingIn) {
+        m_SlideTimer++;
+        m_PlayerSprite->m_Transform.translation.x += 15.0f;
+        m_EnemyBase->m_Transform.translation.x   -= 15.0f;
+        m_EnemySprite->m_Transform.translation.x -= 15.0f;
 
-            if (m_SlideTimer >= 40) {
-                m_IsSlidingIn = false;
-                m_EnemyPanel->SetVisible(true);
-                m_PlayerPanel->SetVisible(true);
-                m_EnemyHPBar->SetVisible(true);
-                m_PlayerHPBar->SetVisible(true);
-                m_PlayerEXPBar->SetVisible(true);
-                m_PlayerHPTextObj->SetVisible(true);
-                m_DialogueTextObj->SetVisible(true);
-                m_PlayerLevelText->SetVisible(true);
-                m_EnemyLevelText->SetVisible(true);
-                m_PlayerNameObj->SetVisible(true);
-                m_EnemyNameObj->SetVisible(true);
-                m_IsIntroAnimating = true;
-            }
-        }
-        else if (m_IsIntroAnimating) {
-            m_IntroAnimTimer++;
-            if (m_IntroAnimTimer == 30) {
-                m_EnemySprite->SetDrawable(m_EnemyFrame2);
-                m_PlayerSprite->SetDrawable(m_PlayerFrame2);
-            }
-            else if (m_IntroAnimTimer == 60) {
-                m_EnemySprite->SetDrawable(m_EnemyFrame1);
-                m_PlayerSprite->SetDrawable(m_PlayerFrame1);
-                m_IsIntroAnimating = false;
-                m_UIState     = UIState::MAIN_MENU;
-                m_CursorIndex = 0;
-                UpdateCursorPosition();
-            }
+        if (m_SlideTimer >= 40) {
+            m_IsSlidingIn = false;
+            m_EnemyPanel->SetVisible(true);
+            m_PlayerPanel->SetVisible(true);
+            m_EnemyHPBar->SetVisible(true);
+            m_PlayerHPBar->SetVisible(true);
+            m_PlayerEXPBar->SetVisible(true);
+            m_PlayerHPTextObj->SetVisible(true);
+            m_DialogueTextObj->SetVisible(true);
+            m_PlayerLevelText->SetVisible(true);
+            m_EnemyLevelText->SetVisible(true);
+            m_PlayerNameObj->SetVisible(true);
+            m_EnemyNameObj->SetVisible(true);
+            m_IsIntroAnimating = true;
         }
     }
-    // ==========================================
-    // STATE 2: MAIN COMMAND MENU
-    // ==========================================
-    else if (m_UIState == UIState::MAIN_MENU) {
-        if (Util::Input::IsKeyDown(Util::Keycode::UP) || Util::Input::IsKeyDown(Util::Keycode::DOWN)) {
-            m_CursorIndex = (m_CursorIndex + 2) % 4;
-            UpdateCursorPosition();
+    else if (m_IsIntroAnimating) {
+        m_IntroAnimTimer++;
+        if (m_IntroAnimTimer == 30) {
+            m_EnemySprite->SetDrawable(m_EnemyFrame2);
+            m_PlayerSprite->SetDrawable(m_PlayerFrame2);
         }
-        else if (Util::Input::IsKeyDown(Util::Keycode::LEFT) || Util::Input::IsKeyDown(Util::Keycode::RIGHT)) {
-            if (m_CursorIndex % 2 == 0) m_CursorIndex++; else m_CursorIndex--;
-            UpdateCursorPosition();
-        }
-
-        if (Util::Input::IsKeyDown(Util::Keycode::Z)) {
-            if (m_CursorIndex == 0) {
-                if (!m_PlayerPokemon->HasUsableMove()) {
-                    RunPlayerMove(-1);   // no PP anywhere: Struggle
-                    return true;
-                }
-                m_UIState     = UIState::MOVE_MENU;
-                m_CursorIndex = 0;
-                RefreshMoveTexts();
-                UpdateCursorPosition();
-                UpdateMoveInfo();
-            }
-            else if (m_CursorIndex == 1) {
-                if (!m_Player || !m_InventoryMenu) return false;
-                m_UIState = UIState::BAG_MENU;
-                auto rawInv = m_Player->GetInventory();
-                std::map<ItemCategory, std::vector<std::pair<std::string, int>>> categorized;
-                for (const auto& [name, data] : rawInv)
-                    if (data.quantity > 0)
-                        categorized[data.category].push_back({name, data.quantity});
-                m_InventoryMenu->Show(categorized, ItemDatabase::GetProperties);
-                m_CursorIndex = 0;
-                UpdateCursorPosition();
-            }
-            else if (m_CursorIndex == 2) {
-                m_UIState = UIState::POKEMON_MENU;
-                m_PokemonMenu->Show(m_Player->GetParty());
-            }
-            else if (m_CursorIndex == 3) {
-                while (!m_DialogueQueue.empty()) m_DialogueQueue.pop();
-
-                if (m_IsTrainerBattle) {
-                    m_DialogueQueue.push("You can't run from a trainer battle!");
-                } else {
-                    int escapeChance = std::clamp(
-                        50 + ((m_PlayerPokemon->GetLevel() - m_EnemyPokemon->GetLevel()) * 5),
-                        10, 95);
-                    if (rand() % 100 < escapeChance) {
-                        m_DialogueQueue.push("Got away safely!");
-                        m_EscapeSuccessful = true;
-                    } else {
-                        m_DialogueQueue.push("Failed to escape!");
-                        m_EscapeSuccessful = false;
-                    }
-                }
-                m_UIState       = UIState::WAITING_TEXT;
-                m_TextWaitTimer = 15;
-                ProcessNextMessage();
-            }
-        }
-    }
-    // ==========================================
-    // STATE 3: MOVE SELECTION MENU
-    // ==========================================
-    else if (m_UIState == UIState::MOVE_MENU) {
-        if (Util::Input::IsKeyDown(Util::Keycode::UP) || Util::Input::IsKeyDown(Util::Keycode::DOWN)) {
-            m_CursorIndex = (m_CursorIndex + 2) % 4;
-            UpdateCursorPosition();
-        }
-        else if (Util::Input::IsKeyDown(Util::Keycode::LEFT) || Util::Input::IsKeyDown(Util::Keycode::RIGHT)) {
-            if (m_CursorIndex % 2 == 0) m_CursorIndex++; else m_CursorIndex--;
-            UpdateCursorPosition();
-        }
-
-        UpdateMoveInfo();
-
-        if (Util::Input::IsKeyDown(Util::Keycode::Z) &&
-            m_CursorIndex < static_cast<int>(m_PlayerPokemon->GetMoves().size())) {
-            RunPlayerMove(m_CursorIndex);
-            return true;
-        }
-
-        if (Util::Input::IsKeyDown(Util::Keycode::X)) {
+        else if (m_IntroAnimTimer == 60) {
+            m_EnemySprite->SetDrawable(m_EnemyFrame1);
+            m_PlayerSprite->SetDrawable(m_PlayerFrame1);
+            m_IsIntroAnimating = false;
             m_UIState     = UIState::MAIN_MENU;
             m_CursorIndex = 0;
             UpdateCursorPosition();
         }
     }
-    // ==========================================
-    // STATE 4: WAITING TEXT
-    // ==========================================
-    else if (m_UIState == UIState::WAITING_TEXT) {
-
-        // ── Escape ───────────────────────────────────────────────────────
-        if (m_EscapeSuccessful) {
-            // Escape is neither a win nor a loss — both flags stay false
-            if (m_TextWaitTimer > 0) {
-                m_TextWaitTimer--;
-                return true;                     // keep showing the message
-            }
-            m_PlayerWon  = false;
-            m_PlayerLost = false;
-            m_BattleOver = true;
-            m_IsTrainerBattle = false;
-            Hide();
-            return true;
-        }
-
-        // ── Animation lock ────────────────────────────────────────────────
-        if (m_IsMoveAnimating) {
-            m_MoveAnimatingTimeout++;
-            if (m_MoveAnimatingTimeout > 300) {
-                LOG_WARN("[BattleUI] Animation timeout — forcing unlock.");
-                m_IsMoveAnimating = false;
-            }
-            return true;
-        }
-        m_MoveAnimatingTimeout = 0;
-
-        // ── Empty queue — check win/loss ───────────────────────────────────
-        if (m_DialogueQueue.empty()) {
-            if (m_Animator->IsBusy()) return true;
-
-            // Let the player read the last line before moving on.
-            if (m_AwaitingAck) {
-                if (m_TextWaitTimer > 0) { m_TextWaitTimer--; return true; }
-                if (!Util::Input::IsKeyDown(Util::Keycode::Z)) return true;
-                m_AwaitingAck = false;
-            }
-
-            auto state = m_BattleLogic->GetState();
-
-            // Bulletproof HP override
-            if (m_EnemyPokemon->GetCurrentHP() <= 0)
-                state = BattleManager::BattleState::BATTLE_WON;
-            else if (m_PlayerPokemon->GetCurrentHP() <= 0)
-                state = BattleManager::BattleState::BATTLE_LOST;
-
-            if (state == BattleManager::BattleState::BATTLE_WON) {
-                if (m_IsTrainerBattle) {
-                    m_CurrentEnemyIndex++;
-                    if (m_CurrentEnemyIndex < static_cast<int>(m_EnemyTeam.size())) {
-                        // Next trainer Pokémon — not a full victory yet
-                        m_EnemyPokemon = m_EnemyTeam[m_CurrentEnemyIndex];
-
-                        m_Animator->ResetState(BattleSide::ENEMY);
-                        m_Animator->AnimateHPDrain(BattleSide::ENEMY, 1.0f, 1.0f, 1.0f);
-
-                        std::string enemyName = m_EnemyPokemon->GetName();
-                        std::transform(enemyName.begin(), enemyName.end(), enemyName.begin(), ::tolower);
-                        m_EnemyFrame1 = ResourceManager::GetImageStore().Get(POKEMON_RES + enemyName + "_front_1.png");
-                        m_EnemyFrame2 = ResourceManager::GetImageStore().Get(POKEMON_RES + enemyName + "_front_2.png");
-                        m_EnemySprite->SetDrawable(m_EnemyFrame1);
-                        m_EnemySprite->SetVisible(true);
-
-                        m_BattleLogic = std::make_unique<BattleManager>(m_PlayerPokemon, m_EnemyPokemon, false);
-                        RefreshPanels();
-
-                        m_DialogueQueue.push("Trainer sent out " + m_EnemyPokemon->GetName() + "!");
-                        m_UIState       = UIState::WAITING_TEXT;
-                        m_TextWaitTimer = 15;
-                        ProcessNextMessage();
-                        return true;
-                    }
-                }
-
-                // ── Evolutions happen once the battle is won ─────────────
-                if (!m_EvolutionChecked) {
-                    m_EvolutionChecked = true;
-                    if (QueueEvolutions()) {
-                        m_UIState       = UIState::WAITING_TEXT;
-                        m_TextWaitTimer = 15;
-                        ProcessNextMessage();
-                        return true;
-                    }
-                }
-
-                // ── Win: wild OR all trainer Pokémon defeated ─────────────
-                m_PlayerWon  = true;
-                m_PlayerLost = false;
-                m_BattleOver = true;
-                m_IsTrainerBattle = false;
-                 if (!m_BattleFlag.empty()) {
-                    GameFlags::Set(m_BattleFlag, true);
-                }
-                Hide();
-                return true;
-            }
-            else if (state == BattleManager::BattleState::BATTLE_LOST) {
-                bool hasSurvivor = false;
-                for (auto& p : m_Player->GetParty())
-                    if (p->GetCurrentHP() > 0) { hasSurvivor = true; break; }
-
-                if (hasSurvivor) {
-                    // Force a switch — not a full loss yet
-                    m_UIState = UIState::POKEMON_MENU;
-                    m_PokemonMenu->Show(m_Player->GetParty());
-                    return true;
-                }
-
-                // ── Loss: no Pokémon remaining ─────────────────────────────
-                m_PlayerWon  = false;
-                m_PlayerLost = true;
-                m_BattleOver = true;
-                m_IsTrainerBattle = false;
-                Hide();
-                return true;
-            }
-            else {
-                // Normal turn end — back to main menu
-                SetDialogue("What will you do?");
-                m_UIState     = UIState::MAIN_MENU;
-                m_CursorIndex = 0;
-                UpdateCursorPosition();
-                return true;
-            }
-        }
-
-        // ── Process next queued line ───────────────────────────────────────
-        std::string nextLine = m_DialogueQueue.front();
-
-        // Level-up: update level, name panel and the HP bar for the new max HP
-        if (nextLine.rfind("[LEVEL_UP]", 0) == 0 || nextLine.rfind("[REFRESH_PLAYER]", 0) == 0) {
-            m_DialogueQueue.pop();
-            if (nextLine.rfind("[REFRESH_PLAYER]", 0) == 0) RefreshPlayerSprite();
-            RefreshPanels();
-            float pct = (float)m_PlayerPokemon->GetCurrentHP() / std::max(1, m_PlayerPokemon->GetMaxHP());
-            m_Animator->AnimateHPDrain(BattleSide::PLAYER, pct, pct);
-            return true;
-        }
-        // New move but four already known: ask which one to forget
-        if (nextLine.rfind("[LEARN_MOVE]", 0) == 0) {
-            // Wait for Z on the previous line first, like a normal message.
-            if (m_Animator->IsBusy() || m_IsMoveAnimating || m_TextWaitTimer > 0) {
-                if (m_TextWaitTimer > 0) m_TextWaitTimer--;
-                return true;
-            }
-            if (!Util::Input::IsKeyDown(Util::Keycode::Z)) return true;
-            m_DialogueQueue.pop();
-            // "[LEARN_MOVE]<move>" for the active Pokemon,
-            // "[LEARN_MOVE]<partyIndex>|<move>" for a benched one.
-            std::string payload = nextLine.substr(std::string("[LEARN_MOVE]").size());
-            m_LearnMoveTarget.reset();
-            size_t bar = payload.find('|');
-            if (bar != std::string::npos) {
-                int idx = std::atoi(payload.substr(0, bar).c_str());
-                auto& party = m_Player->GetParty();
-                if (idx >= 0 && idx < static_cast<int>(party.size())) m_LearnMoveTarget = party[idx];
-                payload = payload.substr(bar + 1);
-            }
-            m_PendingLearnMove  = payload;
-            m_LearnMoveChoosing = false;
-            SetDialogue(MoveBoxPokemon()->GetName() + " wants to learn " + m_PendingLearnMove + ",\n"
-                        "but it already knows 4 moves.\n"
-                        "Forget a move?  [Z] Yes  [X] No");
-            m_UIState       = UIState::LEARN_MOVE;
-            m_TextWaitTimer = 10;
-            return true;
-        }
-        // Animation tags
-        if (nextLine.find("[ANIM:") != std::string::npos) {
-            m_DialogueQueue.pop();
-            size_t first = nextLine.find(':'), last = nextLine.rfind(':'), end = nextLine.find(']');
-            if (first != std::string::npos && last != first) {
-                std::string animName  = nextLine.substr(first + 1, last - first - 1);
-                std::string targetStr = nextLine.substr(last + 1, end - last - 1);
-
-                if (targetStr == "TARGET_PLAYER" && animName.rfind("Move:", 0) == 0)
-                    animName = "OppMove:" + animName.substr(5);
-
-                const BattleAnimDef* animDef = AnimationLibrary::Get().Find(animName);
-                if (animDef) {
-                    m_IsMoveAnimating = true;
-                    BattleSide side = (targetStr == "TARGET_ENEMY") ? BattleSide::ENEMY : BattleSide::PLAYER;
-
-                    static constexpr float SPRITE_SCALE    = 3.5f;
-                    static constexpr float SPRITE_HEIGHT   = 64.0f;
-                    static constexpr float BODY_CENTER_OFF = (SPRITE_HEIGHT * SPRITE_SCALE) * 0.5f;
-
-                    glm::vec2 playerPos = {
-                        m_PlayerSprite->m_Transform.translation.x,
-                        m_PlayerSprite->m_Transform.translation.y + BODY_CENTER_OFF
-                    };
-                    glm::vec2 enemyPos = {
-                        m_EnemySprite->m_Transform.translation.x,
-                        m_EnemySprite->m_Transform.translation.y + BODY_CENTER_OFF
-                    };
-
-                    m_Animator->PlayAttackEffect(*animDef, side, playerPos, enemyPos, [this]() {
-                        m_IsMoveAnimating = false;
-                        m_TextWaitTimer   = 15;
-                        ProcessNextMessage();
-                    });
-                }
-            }
-            return true;
-        }
-        // HP sync tags
-        else if (nextLine.find("[SYNC_") != std::string::npos) {
-            m_DialogueQueue.pop();
-            bool   isEnemy    = (nextLine.find("ENEMY") != std::string::npos);
-            size_t bracketEnd = nextLine.find(']');
-            float  targetHP   = std::stof(nextLine.substr(bracketEnd + 1));
-
-            if (isEnemy) {
-                float pct = targetHP / m_EnemyPokemon->GetMaxHP();
-                m_Animator->AnimateHPDrain(BattleSide::ENEMY, m_DisplayEnemyHPPercent, pct);
-                if (targetHP <= 0) m_Animator->PlayFaint(BattleSide::ENEMY);
-            } else {
-                float pct = targetHP / m_PlayerPokemon->GetMaxHP();
-                m_Animator->AnimateHPDrain(BattleSide::PLAYER, m_DisplayPlayerHPPercent, pct);
-                if (targetHP <= 0) m_Animator->PlayFaint(BattleSide::PLAYER);
-            }
-            return true;
-        }
-
-        // Wait for animations / timer, then wait for Z
-        if (m_Animator->IsBusy() || m_IsMoveAnimating || m_TextWaitTimer > 0) {
-            if (m_TextWaitTimer > 0) m_TextWaitTimer--;
-            return true;
-        }
-
-        if (Util::Input::IsKeyDown(Util::Keycode::Z)) {
-            m_TextWaitTimer = 10;
-            ProcessNextMessage();
-        }
-    }
-    // ==========================================
-    // STATE 5: BAG MENU
-    // ==========================================
-else if (m_UIState == UIState::BAG_MENU) {
-    // Navigation/close runs first, but we block Z from reaching it
-    if (!Util::Input::IsKeyDown(Util::Keycode::Z)) {
-        if (m_InventoryMenu->Update()) {
-            m_InventoryMenu->Hide();
-            m_UIState = UIState::MAIN_MENU;
-            m_CursorIndex = 1;
-            UpdateCursorPosition();
-            return true;
-        }
-    }
-
-    // Z is handled exclusively here — never leaks into InventoryMenu::Update()
-    if (Util::Input::IsKeyDown(Util::Keycode::Z)) {
-        std::string selectedItem = m_InventoryMenu->GetSelectedItem();
-        LOG_INFO("[BAG_MENU] Z pressed, selected: '{}'", selectedItem);
-
-        // Eat the input regardless, so the menu can't also react to it
-        if (selectedItem.empty() || !IsUsableInBattle(selectedItem)) {
-            return true;
-        }
-
-        bool isPokeball = ItemDatabase::IsBall(selectedItem);
-        m_InventoryMenu->Hide();
-
-        // Trainers' Pokemon can't be caught: refuse before the ball is used up
-        // or the throw animation starts.
-        if (isPokeball && !m_BattleLogic->IsWildBattle()) {
-            while (!m_DialogueQueue.empty()) m_DialogueQueue.pop();
-            m_DialogueQueue.push("The trainer blocked the ball!");
-            m_DialogueQueue.push("You can't catch a trainer's Pokemon!");
-            m_UIState = UIState::WAITING_TEXT;
-            m_TextWaitTimer = 15;
-            ProcessNextMessage();
-            return true;
-        }
-
-        if (isPokeball) {
-            m_PendingBall = selectedItem;
-            while (!m_DialogueQueue.empty()) m_DialogueQueue.pop();
-            m_BattleLogic->UseItem(m_Player, m_EnemyPokemon, selectedItem);
-            m_Player->RemoveItem(selectedItem, 1);
-            bool caught = (m_BattleLogic->GetState() == BattleManager::BattleState::BATTLE_WON);
-
-            if (caught) {
-                //m_Player->AddPokemon(m_EnemyPokemon);
-                m_PokeballAnimator->StartCatch({-270.0f, -50.0f}, {400.0f, 150.0f}, true, m_EnemySprite, selectedItem);
-                m_UIState = UIState::CATCH_ANIMATION;
-            } else {
-                m_PokeballAnimator->StartCatch({-270.0f, -50.0f}, {400.0f, 150.0f}, false, m_EnemySprite, selectedItem);
-                m_UIState = UIState::CATCH_ANIMATION;
-            }
-        } else {
-            m_PendingItem = selectedItem;
-            m_IsTargetingForItem = true;
-            m_PokemonMenu->Show(m_Player->GetParty());
-            m_UIState = UIState::POKEMON_MENU;
-        }
-        return true;
-    }
-}
-    // ==========================================
-    // STATE 6: POKEMON MENU
-    // ==========================================
-    else if (m_UIState == UIState::POKEMON_MENU) {
-        bool menuDone = m_PokemonMenu->Update();
-
-        if (menuDone) {
-            if (m_PokemonMenu->WasActionSelected()) {
-                // Z was pressed — handle selection
-                int selectedIdx = m_PokemonMenu->GetSelectedIndex();
-                auto party = m_Player->GetParty();
-                if (selectedIdx < 0 || selectedIdx >= static_cast<int>(party.size())) return true;
-                auto selectedPokemon = party[selectedIdx];
-                if (!selectedPokemon) return true;
-
-                if (m_IsTargetingForItem) {
-                    if (selectedPokemon->IsFainted()) {
-                        m_PokemonMenu->Hide();
-                        while (!m_DialogueQueue.empty()) m_DialogueQueue.pop();
-                        m_DialogueQueue.push(selectedPokemon->GetName() + " is fainted!");
-                        m_IsTargetingForItem = false;
-                        m_PendingItem.clear();
-                        m_UIState = UIState::WAITING_TEXT;
-                        m_TextWaitTimer = 15;
-                        ProcessNextMessage();
-                        return true;
-                    }
-
-                    m_PokemonMenu->Hide();
-                    while (!m_DialogueQueue.empty()) m_DialogueQueue.pop();
-                    m_BattleLogic->UseItem(m_Player, selectedPokemon, m_PendingItem);
-
-                    // Using an item takes the turn, so the enemy acts (only if it worked)
-                    if (m_BattleLogic->GetState() == BattleManager::BattleState::EXECUTING_ENEMY_TURN) {
-                        m_BattleLogic->SetState(BattleManager::BattleState::SELECTING_ACTION);
-                        BattleManager::TurnResult enemyResult = m_BattleLogic->ExecuteEnemyMove();
-                        std::stringstream ss(enemyResult.message);
-                        std::string line;
-                        while (std::getline(ss, line, '\n'))
-                            if (!line.empty()) m_BattleLogic->m_MessageQueue.push(line);
-                    }
-
-                    auto& msgQueue = m_BattleLogic->m_MessageQueue;
-                    while (!msgQueue.empty()) {
-                        m_DialogueQueue.push(msgQueue.front());
-                        msgQueue.pop();
-                    }
-                    if (m_DialogueQueue.empty())
-                        m_DialogueQueue.push("Used " + m_PendingItem + "!");
-
-                    m_IsTargetingForItem = false;
-                    m_PendingItem.clear();
-                    m_UIState = UIState::WAITING_TEXT;
-                    m_TextWaitTimer = 15;
-                    ProcessNextMessage();
-                    return true;
-                }
-
-                // Normal switch
-                if (selectedPokemon->GetCurrentHP() <= 0) return true;
-                if (selectedPokemon == m_PlayerPokemon) return true;
-
-                m_PokemonMenu->Hide();
-                while (!m_DialogueQueue.empty()) m_DialogueQueue.pop();
-                bool wasFainted = (m_PlayerPokemon->GetCurrentHP() <= 0);
-                if (!wasFainted) m_DialogueQueue.push("Come back, " + m_PlayerPokemon->GetName() + "!");
-                m_DialogueQueue.push("Go! " + selectedPokemon->GetName() + "!");
-
-                m_PlayerPokemon = selectedPokemon;
-                m_BattleLogic->SetPlayerPokemon(m_PlayerPokemon);
-
-                RefreshPlayerSprite();
-                m_PlayerSprite->SetVisible(true);
-                RefreshPanels();
-
-                float startPct = (float)m_PlayerPokemon->GetCurrentHP() / m_PlayerPokemon->GetMaxHP();
-                m_Animator->ResetState(BattleSide::PLAYER);
-                m_Animator->AnimateHPDrain(BattleSide::PLAYER, startPct, startPct);
-
-                if (!wasFainted) {
-                    // The enemy's move message already carries its animation tag.
-                    BattleManager::TurnResult enemyResult = m_BattleLogic->ExecuteEnemyMove();
-                    std::stringstream ss(enemyResult.message);
-                    std::string line;
-                    while (std::getline(ss, line, '\n'))
-                        if (!line.empty()) m_DialogueQueue.push(line);
-                }
-
-                m_UIState = UIState::WAITING_TEXT;
-                m_TextWaitTimer = 15;
-                ProcessNextMessage();
-
-            } else {
-                // X/ESC — cancel
-                m_PokemonMenu->Hide();
-                if (m_IsTargetingForItem) {
-                    m_IsTargetingForItem = false;
-                    m_PendingItem.clear();
-                }
-                m_UIState = UIState::MAIN_MENU;
-                m_CursorIndex = 2;
-                UpdateCursorPosition();
-                SetDialogue("What will you do?");
-            }
-        }
-    }
-    // ==========================================
-    // STATE 8: LEARN MOVE (forget an old move?)
-    // ==========================================
-    else if (m_UIState == UIState::LEARN_MOVE) {
-        UpdateLearnMove();
-    }
-    // ==========================================
-    // STATE 7: CATCH ANIMATION
-    // ==========================================
-    else if (m_UIState == UIState::CATCH_ANIMATION) {
-            // Update the animator – it returns true only when fully finished
-            bool finished = m_PokeballAnimator->Update();
-
-            if (finished) {
-                // NOW drain messages from BattleManager (they were queued during UseItem)
-                bool sentToPC = false;
-                if (m_PokeballAnimator->CatchSucceeded()) {
-                    m_EnemyPokemon->SetCaughtBall(m_PendingBall);
-                    sentToPC = !m_Player->ReceivePokemon(m_EnemyPokemon);
-                }
-                auto& msgQueue = m_BattleLogic->m_MessageQueue;
-                while (!msgQueue.empty()) {
-                    m_DialogueQueue.push(msgQueue.front());
-                    msgQueue.pop();
-                }
-                if (sentToPC) {
-                    m_DialogueQueue.push("Your party is full. " + m_EnemyPokemon->GetName() +
-                                         " was sent to the PC!");
-                }
-
-                // Fallback if queue empty (safety)
-                if (m_DialogueQueue.empty()) {
-                    if (m_PokeballAnimator->CatchSucceeded())
-                        m_DialogueQueue.push("Gotcha! " + m_EnemyPokemon->GetName() + " was caught!");
-                    else
-                        m_DialogueQueue.push("Oh no! The wild Pokémon broke free!");
-                }
-
-                // If catch failed, enemy gets a free attack
-                if (!m_PokeballAnimator->CatchSucceeded()) {
-                    m_EnemySprite->SetVisible(true);
-                    BattleManager::TurnResult enemyResult = m_BattleLogic->ExecuteEnemyMove();
-                    m_BattleLogic->SetState(BattleManager::BattleState::SELECTING_ACTION);
-                    std::stringstream ss(enemyResult.message);
-                    std::string line;
-                    while (std::getline(ss, line, '\n'))
-                        if (!line.empty()) m_DialogueQueue.push(line);
-                }
-
-                // Transition to WAITING_TEXT to show messages
-                m_UIState = UIState::WAITING_TEXT;
-                m_TextWaitTimer = 15;
-                ProcessNextMessage();
-            }
-        }
-    UpdateMenuVisibility();
-    return true;
 }
 
 void BattleUI::Hide() {
@@ -1192,108 +635,6 @@ void BattleUI::UpdateBar(std::shared_ptr<Util::GameObject> bar, float percent, f
     bar->m_Transform.translation.y = fixedY;
 }
 
-void BattleUI::ProcessNextMessage() {
-    if (m_DialogueQueue.empty()) {
-        m_UIState = UIState::MAIN_MENU;
-        m_CursorIndex = 0;
-        UpdateCursorPosition();
-        SetDialogue("What will you do?");
-        return;
-    }
-
-    // Peek at the front. If it's any kind of tag, ABORT.
-    // Let State 4 handle the logic for tags.
-    if (m_DialogueQueue.front().find("[") == 0) {
-        m_UIState = UIState::WAITING_TEXT;
-        return; 
-    }
-
-    // Since it's not a tag, it's safe to pop and display
-    std::string text = m_DialogueQueue.front();
-    m_DialogueQueue.pop();
-
-    // --- Aesthetic Spritework (Lunge/Shake) ---
-    if (text.find("used") != std::string::npos) {
-        if (text.find(m_EnemyPokemon->GetName()) != std::string::npos) {
-            m_Animator->LungeSprite(BattleSide::ENEMY);
-            m_Animator->ShakeSprite(BattleSide::PLAYER);
-        } else {
-            m_Animator->LungeSprite(BattleSide::PLAYER);
-            m_Animator->ShakeSprite(BattleSide::ENEMY);
-        }
-    }
-
-    // --- EXP Visual Flag ---
-    if (text.find("EXP") != std::string::npos || text.find("gained") != std::string::npos) {
-        m_AllowEXPAnimation = true;
-    }
-
-    // --- Status badges change on the line that announces them ---
-    static const char* statusWords[] = {
-        "poisoned", "burned", "burn was", "paralyzed", "paralysis", "asleep",
-        "frozen", "woke up", "thawed", "cured", "fainted"
-    };
-    for (const char* word : statusWords) {
-        if (text.find(word) != std::string::npos) { RefreshPanels(); break; }
-    }
-
-    SetDialogue(text);
-    m_AwaitingAck = true;
-    m_UIState = UIState::WAITING_TEXT;
-}
-
-// ============================================================================
-// Helpers for PP, panels, move learning and evolution
-// ============================================================================
-
-void BattleUI::RunPlayerMove(int moveIndex) {
-    BattleManager::TurnResult result = m_BattleLogic->SelectMove(moveIndex);
-    m_AllowEXPAnimation = false;
-    while (!m_DialogueQueue.empty()) m_DialogueQueue.pop();
-
-    std::stringstream ss(result.message);
-    std::string line;
-    while (std::getline(ss, line, '\n'))
-        if (!line.empty()) m_DialogueQueue.push(line);
-
-    m_UIState       = UIState::WAITING_TEXT;
-    m_TextWaitTimer = 15;
-    ProcessNextMessage();
-}
-
-void BattleUI::RefreshMoveTexts() {
-    std::shared_ptr<Pokemon> owner = MoveBoxPokemon();
-    if (!owner) return;
-    auto moves = owner->GetMoves();
-    for (size_t i = 0; i < 4; i++) {
-        m_MoveTexts[i]->SetText(i < moves.size() ? moves[i] : "-");
-    }
-}
-
-void BattleUI::UpdateMoveInfo() {
-    std::shared_ptr<Pokemon> owner = MoveBoxPokemon();
-    if (!owner) return;
-    auto moves = owner->GetMoves();
-
-    std::string pp = "--/--";
-    std::string type = "-";
-    if (m_CursorIndex >= 0 && m_CursorIndex < static_cast<int>(moves.size())) {
-        pp = std::to_string(owner->GetMovePP(m_CursorIndex)) + "/" +
-             std::to_string(owner->GetMoveMaxPP(m_CursorIndex));
-        type = Pokemon::GetTypeName(MoveDatabase::GetMove(moves[m_CursorIndex]).type);
-        std::transform(type.begin(), type.end(), type.begin(), ::toupper);
-    }
-    m_PPText->SetText(pp);
-    m_MoveTypeText->SetText(type);
-
-    // move_box.png is 240x48 drawn at 4x around (0, -250).
-    // "PP" ends near x=184 and "TYPE/" near x=190 in image pixels.
-    m_PPTextObj->m_Transform.translation = {
-        (186.0f - 120.0f) * 4.0f + m_PPText->GetSize().x / 2.0f, -250.0f + (24.0f - 16.0f) * 4.0f };
-    m_MoveTypeTextObj->m_Transform.translation = {
-        (192.0f - 120.0f) * 4.0f + m_MoveTypeText->GetSize().x / 2.0f, -250.0f + (24.0f - 36.0f) * 4.0f };
-}
-
 void BattleUI::RefreshPanels() {
     auto label = [](const std::shared_ptr<Pokemon>& p) {
         std::string s = p->GetName();
@@ -1320,100 +661,19 @@ void BattleUI::RefreshPanels() {
 }
 
 void BattleUI::RefreshPlayerSprite() {
-    std::string pName = m_PlayerPokemon->GetName();
-    std::transform(pName.begin(), pName.end(), pName.begin(), ::tolower);
+    const std::string pName = m_PlayerPokemon->GetName();   // exact case, see BeginBattle
     m_PlayerFrame1 = ResourceManager::GetImageStore().Get(POKEMON_RES + pName + "_back_1.png");
     m_PlayerFrame2 = ResourceManager::GetImageStore().Get(POKEMON_RES + pName + "_back_2.png");
     m_PlayerSprite->SetDrawable(m_PlayerFrame1);
 }
 
-void BattleUI::PushFront(const std::string& line) {
-    std::queue<std::string> rest;
-    rest.push(line);
-    while (!m_DialogueQueue.empty()) {
-        rest.push(m_DialogueQueue.front());
-        m_DialogueQueue.pop();
-    }
-    m_DialogueQueue = std::move(rest);
+void BattleUI::RefreshEnemySprite() {
+    const std::string enemyName = m_EnemyPokemon->GetName();   // exact case, see BeginBattle
+    m_EnemyFrame1 = ResourceManager::GetImageStore().Get(POKEMON_RES + enemyName + "_front_1.png");
+    m_EnemyFrame2 = ResourceManager::GetImageStore().Get(POKEMON_RES + enemyName + "_front_2.png");
+    m_EnemySprite->SetDrawable(m_EnemyFrame1);
 }
 
-bool BattleUI::QueueEvolutions() {
-    bool any = false;
-    for (auto& p : m_Player->GetParty()) {
-        if (!p || !p->CanEvolve()) continue;
-        p->ClearEvolutionCheck();
-        if (p->IsFainted()) continue;
-
-        std::string oldName = p->GetName();
-        if (!PokemonDatabase::Evolve(*p)) continue;
-
-        any = true;
-        m_DialogueQueue.push("What? " + oldName + " is evolving!");
-        if (p == m_PlayerPokemon) m_DialogueQueue.push("[REFRESH_PLAYER]");
-        m_DialogueQueue.push("Congratulations! Your " + oldName + " evolved into " + p->GetName() + "!");
-    }
-    return any;
-}
-
-void BattleUI::UpdateLearnMove() {
-    if (m_TextWaitTimer > 0) {
-        m_TextWaitTimer--;
-        return;
-    }
-
-    if (!m_LearnMoveChoosing) {
-        if (Util::Input::IsKeyDown(Util::Keycode::Z)) {
-            m_LearnMoveChoosing = true;
-            m_CursorIndex = 0;
-            RefreshMoveTexts();
-            UpdateCursorPosition();
-            UpdateMoveInfo();
-        } else if (Util::Input::IsKeyDown(Util::Keycode::X)) {
-            FinishLearnMove(-1);
-        }
-        return;
-    }
-
-    if (Util::Input::IsKeyDown(Util::Keycode::UP) || Util::Input::IsKeyDown(Util::Keycode::DOWN)) {
-        m_CursorIndex = (m_CursorIndex + 2) % 4;
-        UpdateCursorPosition();
-    }
-    else if (Util::Input::IsKeyDown(Util::Keycode::LEFT) || Util::Input::IsKeyDown(Util::Keycode::RIGHT)) {
-        if (m_CursorIndex % 2 == 0) m_CursorIndex++; else m_CursorIndex--;
-        UpdateCursorPosition();
-    }
-    UpdateMoveInfo();
-
-    if (Util::Input::IsKeyDown(Util::Keycode::Z) &&
-        m_CursorIndex < static_cast<int>(MoveBoxPokemon()->GetMoves().size())) {
-        FinishLearnMove(m_CursorIndex);
-    } else if (Util::Input::IsKeyDown(Util::Keycode::X)) {
-        FinishLearnMove(-1);
-    }
-}
-
-void BattleUI::FinishLearnMove(int slot) {
-    std::shared_ptr<Pokemon> learner = MoveBoxPokemon();
-    const std::string name = learner->GetName();
-    std::string text;
-    if (slot < 0) {
-        text = name + " did not learn " + m_PendingLearnMove + ".";
-    } else {
-        std::string forgotten = learner->ReplaceMove(slot, m_PendingLearnMove);
-        text = "1, 2, and... Poof!\n" + name + " forgot " + forgotten +
-               " and learned " + m_PendingLearnMove + "!";
-    }
-
-    // Back to the active Pokemon's moves in the move box.
-    m_LearnMoveTarget.reset();
-    RefreshMoveTexts();
-    m_PendingLearnMove.clear();
-    m_LearnMoveChoosing = false;
-    SetDialogue(text);
-    m_AwaitingAck   = true;
-    m_UIState       = UIState::WAITING_TEXT;
-    m_TextWaitTimer = 10;
-}
 void BattleUI::StartTrainerBattle(std::vector<std::shared_ptr<Pokemon>> playerParty,
                                   std::vector<std::shared_ptr<Pokemon>> enemyParty,
                                   const std::string& battleFlag) {

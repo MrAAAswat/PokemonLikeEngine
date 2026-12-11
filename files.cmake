@@ -29,6 +29,15 @@ set(SRC_FILES
     PCMenu.cpp
     GameSettings.cpp
     SettingsMenu.cpp
+    BattleEvent.cpp
+    NpcActions.cpp
+    AppDialogue.cpp
+    BattleUIFight.cpp
+    BattleUIBag.cpp
+    BattleUIParty.cpp
+    BattleUIMessages.cpp
+    ResourcePaths.cpp
+    TypeChart.cpp
 
 
 
@@ -68,7 +77,24 @@ set(INCLUDE_FILES
     PCMenu.hpp
     GameSettings.hpp
     SettingsMenu.hpp
+    BattleEvent.hpp
+    NpcActions.hpp
+    ResourcePaths.hpp
+    TypeChart.hpp
 )
 
+# Test sources in tests/ (built into PokemonTests)
 set(TEST_FILES
+    TestHelpers.hpp
+    TypeChartTest.cpp
+    BattleTest.cpp
+    PokemonTest.cpp
+    SaveSystemTest.cpp
+    DataConsistencyTest.cpp
+    ResourcePathsTest.cpp
+    BattleEventTest.cpp
+    StatStageTest.cpp
+    NpcActionsTest.cpp
+    NpcLifetimeTest.cpp
+    AssetNamesTest.cpp
 )

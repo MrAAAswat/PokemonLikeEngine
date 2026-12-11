@@ -1,9 +1,10 @@
 #include "ShopData.hpp"
+#include "ResourcePaths.hpp"
 #include <fstream>
 #include <nlohmann/json.hpp>
 
 ShopData LoadShop(const std::string& relativePath) {
-    std::ifstream f(std::string(RESOURCE_DIR) + "/" + relativePath);
+    std::ifstream f(ResourcePaths::Root() + "/" + relativePath);
     if (!f.is_open()) return {};
     nlohmann::json j;
     f >> j;

@@ -1,4 +1,5 @@
 #include "StartMenu.hpp"
+#include "ResourcePaths.hpp"
 #include "ResourceManager.hpp"
 #include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
@@ -8,7 +9,7 @@ StartMenu::StartMenu(std::shared_ptr<Util::Renderer> renderer)
 {
     // Background box
     m_BoxUI = std::make_shared<Util::GameObject>();
-    auto boxImg = ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/MenuBoxUI2.png");
+    auto boxImg = ResourceManager::GetImageStore().Get(ResourcePath("/UI/MenuBoxUI2.png"));
     m_BoxUI->SetDrawable(boxImg);
     m_BoxUI->SetZIndex(90.0f);
     m_BoxUI->m_Transform.scale = {BOX_SCALE_X, BOX_SCALE_X};
@@ -17,7 +18,7 @@ StartMenu::StartMenu(std::shared_ptr<Util::Renderer> renderer)
 
     // Player info texts (invisible by default)
     m_MoneyText = std::make_shared<Util::Text>(
-        RESOURCE_DIR "/Fonts/micross.ttf", 24,
+        ResourcePath("/Fonts/micross.ttf"), 24,
         "Money: $0", Util::Color(50, 50, 50));
     m_MoneyTextObj = std::make_shared<Util::GameObject>();
     m_MoneyTextObj->SetDrawable(m_MoneyText);
@@ -26,7 +27,7 @@ StartMenu::StartMenu(std::shared_ptr<Util::Renderer> renderer)
     m_Renderer->AddChild(m_MoneyTextObj);
 
     m_PartyText = std::make_shared<Util::Text>(
-        RESOURCE_DIR "/Fonts/micross.ttf", 24,
+        ResourcePath("/Fonts/micross.ttf"), 24,
         "Party: 0/6", Util::Color(50, 50, 50));
     m_PartyTextObj = std::make_shared<Util::GameObject>();
     m_PartyTextObj->SetDrawable(m_PartyText);
@@ -39,7 +40,7 @@ StartMenu::StartMenu(std::shared_ptr<Util::Renderer> renderer)
 
     // Cursor
     m_CursorUI = std::make_shared<Util::GameObject>();
-    auto cursorImg = ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/Cursor.png");
+    auto cursorImg = ResourceManager::GetImageStore().Get(ResourcePath("/UI/Cursor.png"));
     m_CursorUI->SetDrawable(cursorImg);
     m_CursorUI->SetZIndex(92.0f);
     m_CursorUI->m_Transform.scale = {2.5f, 2.5f};
@@ -81,7 +82,7 @@ void StartMenu::BuildMenuGraphics() {
 
         // Text
         auto txt = std::make_shared<Util::Text>(
-            RESOURCE_DIR "/Fonts/micross.ttf", 32,
+            ResourcePath("/Fonts/micross.ttf"), 32,
             item.label, Util::Color(50, 50, 50));
         auto go = std::make_shared<Util::GameObject>();
         go->SetDrawable(txt);

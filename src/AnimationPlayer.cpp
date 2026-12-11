@@ -1,4 +1,5 @@
 #include "AnimationPlayer.hpp"
+#include "ResourcePaths.hpp"
 #include "Util/Logger.hpp"
 #include <cmath>
 #include <algorithm>
@@ -47,7 +48,7 @@ void AnimationPlayer::Play(const BattleAnimDef& def,
         if (onFinished) onFinished();   // ← CRITICAL
         return;
     }
-    std::string sheetPath = std::string(RESOURCE_DIR) + "/Battle_anim/" + def.graphic;
+    std::string sheetPath = ResourcePaths::Root() + "/Battle_anim/" + def.graphic;
     if (!std::ifstream(sheetPath).good()) {
         LOG_ERROR("[AnimPlayer] Missing spritesheet: '{}'", sheetPath);
         if (onFinished) onFinished();   // ← CRITICAL
@@ -133,7 +134,7 @@ void AnimationPlayer::ApplyFrame(int frameIndex) {
     for (int i = (int)frame.size(); i < MAX_CELS; ++i)
         m_CelObjects[i]->SetVisible(false);
 
-    std::string sheetPath = std::string(RESOURCE_DIR) + "/Battle_anim/" + m_Def->graphic;
+    std::string sheetPath = ResourcePaths::Root() + "/Battle_anim/" + m_Def->graphic;
 
     for (int ci = 0; ci < (int)frame.size() && ci < MAX_CELS; ++ci) {
         const AnimCel& cel = frame[ci];

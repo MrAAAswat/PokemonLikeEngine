@@ -112,7 +112,7 @@ glm::vec2 NPC::Update(std::shared_ptr<Map> map) {
             m_PlayerTargetY = map->GetPlayerGridY();
             
             // Reuse your excellent tile-approach logic for standard dialogue/events
-            map->StartNPCTrainerApproach(this, m_PlayerTargetX, m_PlayerTargetY);
+            map->StartNPCTrainerApproach(shared_from_this(), m_PlayerTargetX, m_PlayerTargetY);
             m_Chasing = true;
             return m_Transform.translation;
         }
@@ -432,7 +432,7 @@ glm::vec2 NPC::ChasePlayer(std::shared_ptr<Map> map) {
         // ────────────────────────────────────────────────────────────────
 
         // 3. Hand control over to the dialogue system
-        map->TriggerInteraction(this);
+        map->TriggerInteraction(shared_from_this());
         return m_Transform.translation;
     }
     // Move one step closer

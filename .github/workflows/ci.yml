@@ -1,0 +1,68 @@
+# Builds the game on Linux and runs the headless game-logic tests.
+# Pushing a version tag (v0.1.0, ...) also builds a Release zip and attaches it
+# to a GitHub release.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write   # only used by the release step on tags
+    env:
+      BUILD_TYPE: ${{ startsWith(github.ref, 'refs/tags/v') && 'Release' || 'Debug' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # PTSD builds SDL2, GLEW and friends from source; these are the
+      # system headers they need (OpenGL, X11, audio).
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ \
+            libgl1-mesa-dev libglu1-mesa-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
+            libxss-dev libxfixes-dev libxinerama-dev \
+            libasound2-dev libpulse-dev
+
+      # Downloaded dependency sources (PTSD puts them in PTSD/lib).
+      - name: Cache dependency downloads
+        uses: actions/cache@v4
+        with:
+          path: PTSD/lib
+          key: ptsd-lib-${{ hashFiles('PTSD/cmake/Dependencies.cmake') }}
+
+      - name: Configure
+        run: cmake -G Ninja -DCMAKE_BUILD_TYPE=$BUILD_TYPE -B build
+
+      - name: Build
+        run: cmake --build build -j4
+
+      - name: Test
+        run: ctest --test-dir build/tests --output-on-failure
+
+      # The installed folder must hold everything the game loads at runtime.
+      # (CI has no display, so the game itself isn't started.)
+      - name: Install and check layout
+        run: |
+          cmake --install build --component game --prefix dist/PokemonRIPOFF
+          for f in PokemonRIPOFF Resources/data/moves.json Resources/data/types.json \
+                   Resources/trainers.json ptsd-assets/shaders/Base.vert ptsd-assets/shaders/Base.frag; do
+            test -e "dist/PokemonRIPOFF/$f" || { echo "missing from install: $f"; exit 1; }
+          done
+          if ldd dist/PokemonRIPOFF/PokemonRIPOFF | grep "not found"; then exit 1; fi
+
+      - name: Package
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: cd build && cpack
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/*.zip --generate-notes
