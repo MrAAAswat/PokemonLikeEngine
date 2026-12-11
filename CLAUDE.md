@@ -68,6 +68,7 @@ Resources/
 - `App::Start()` copies saves/settings from older versions into the user folder (`ResourcePaths::MigrateLegacyUserFiles`), then initialises databases (`MoveDatabase`, `PokemonDatabase`, `TrainerDatabase`, `ItemDatabase`), settings and the title screen.
 - `App::InitGameLoad(slot)` clears `GameFlags`, then loads a save slot (or starts a new game) — called once per run; there is no return-to-title.
 - Overworld: `HandleOverworldInteraction` (NPCs, props such as the PC), `HandleOverworldWarping` (doors), `HandleOverworldEncounters` (wild battles on grass).
+- **NPC lifetime:** `Map` owns NPCs (`std::vector<std::shared_ptr<NPC>>`) and destroys them when a level loads. NPCs pass themselves on with `shared_from_this()` (`NPC` derives from `std::enable_shared_from_this`, so create them with `make_shared`). Anything that keeps an NPC beyond the current frame holds a `std::weak_ptr<NPC>`: `App::m_ActiveNPC` (open dialogue) and `Map::m_ApproachNPC` (a trainer walking up). Don't store raw `NPC*`.
 - Dialogue lives in `src/AppDialogue.cpp`. `OpenDialogue(lines, npc)` opens the box (the NPC's action runs when it closes); `ShowDialogue(lines)` is a plain message. Lines are `DialogueLine`s: text, or `LearnMove`/`Evolve` steps for field level-ups (Rare Candy).
 - When the last line closes, `ProcessDialogueState` copies the NPC's action into an `NpcActionRequest` (`TakeNpcAction`), releases `m_ActiveNPC`, and `RunNpcAction` calls one `Handle<Action>Action` per NPC `action` value: `HEAL`, `SHOP`, `BATTLE`, `GIVE_ITEM`, `CHECK_ITEM`, `SELECT_STARTER`, `BUY_POKEMON`, `WARP`, `NONE`. A new action needs a value in `NPCAction`, a handler, and a case there.
 - The rules behind those actions that don't need the screen (healing, which starters exist, parsing warp data, selling Pokémon) are in `NpcActions` (`include/NpcActions.hpp`) and tested headlessly. The Pokémon for sale and the starters are still hard-coded there.
@@ -131,7 +132,7 @@ Every name used across files (moves in learnsets, species in encounters/trainers
 
 ## 6. Current state and backlog
 
-Verified on Windows (MinGW) with `ctest`: 77 tests pass. Working: runtime resource and user-folder paths, save migration, stat scaling, saves (level, EXP, PP, status, held item, PC box), corrupt-save handling, status conditions, PP/Struggle, move learning/replacement, evolution (55 species), catching, switching in after a faint, full type chart, trainer AI, escape odds, stat stages (26 status moves such as Growl, Smokescreen and Swords Dance, plus side effects of 9 damaging moves such as Psychic, Bubble and Close Combat).
+Verified on Windows (MinGW) with `ctest`: 79 tests pass. Working: runtime resource and user-folder paths, save migration, stat scaling, saves (level, EXP, PP, status, held item, PC box), corrupt-save handling, status conditions, PP/Struggle, move learning/replacement, evolution (55 species), catching, switching in after a faint, full type chart, trainer AI, escape odds, stat stages (26 status moves such as Growl, Smokescreen and Swords Dance, plus side effects of 9 damaging moves such as Psychic, Bubble and Close Combat).
 
 ### Gameplay gaps (highest priority first)
 
@@ -148,4 +149,3 @@ Verified on Windows (MinGW) with `ctest`: 77 tests pass. Working: runtime resour
 ### Structure (do incrementally, not as one big rewrite)
 
 - Split `App.cpp` into per-state scenes (overworld, battle, menus); dialogue is already in `AppDialogue.cpp`. Move the sale list and starters from `NpcActions` into JSON.
-- Replace `NPC*` raw pointers held across map loads (e.g. `m_ActiveNPC`).

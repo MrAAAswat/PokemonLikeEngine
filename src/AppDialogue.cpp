@@ -13,7 +13,7 @@
 // DIALOGUE BOX
 // ==========================================
 
-void App::OpenDialogue(const std::vector<DialogueLine>& lines, NPC* npc) {
+void App::OpenDialogue(const std::vector<DialogueLine>& lines, std::shared_ptr<NPC> npc) {
     m_ActiveNPC = npc;
     m_CurrentDialogueLines = lines;
     m_CurrentDialogueIndex = 0;
@@ -175,14 +175,16 @@ void App::ProcessDialogueState() {
     m_DialogueUI->SetVisible(false);
     m_Map->SetPaused(false);
 
-    if (!m_ActiveNPC) {
+    // No NPC, or its level was unloaded while the box was open: nothing to run.
+    std::shared_ptr<NPC> npc = m_ActiveNPC.lock();
+    m_ActiveNPC.reset();
+    if (!npc) {
         m_CurrentState = State::UPDATE;
         return;
     }
 
-    const NpcActionRequest request = TakeNpcAction(*m_ActiveNPC);
-    m_ActiveNPC->SetLocked(false);
-    m_ActiveNPC = nullptr;
+    const NpcActionRequest request = TakeNpcAction(*npc);
+    npc->SetLocked(false);
     RunNpcAction(request);
 }
 

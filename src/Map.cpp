@@ -820,34 +820,26 @@ void Map::Draw() {
     // Intentionally empty — the Renderer handles all drawing.
 }
 
-void Map::StartNPCTrainerApproach(NPC* npc, int targetX, int targetY) {
+void Map::StartNPCTrainerApproach(const std::shared_ptr<NPC>& npc, int targetX, int targetY) {
     m_NPCApproachActive = true;
     m_ApproachNPC = npc;   // remember who's chasing
     if (auto player = GetPlayer()) {
         player->SetLocked(true);
     }
     for (auto& other : m_NPCs) {
-        if (other.get() != npc) other->SetLocked(true);
+        if (other != npc) other->SetLocked(true);
     }
     npc->SetChaseTarget(targetX, targetY);
 }
 
 void Map::EndNPCTrainerApproach() {
     m_NPCApproachActive = false;
-    m_ApproachNPC = nullptr;
+    m_ApproachNPC.reset();
     if (auto player = GetPlayer()) player->SetLocked(false);
     for (auto& npc : m_NPCs) npc->SetLocked(false);
 }
 
-void Map::InitiateBattleWithNPC(NPC* npc) {
-    if (m_BattleCallback) {
-        m_BattleCallback(npc);
-    } else {
-        LOG_WARN("Map::InitiateBattleWithNPC - no battle callback set");
-    }
-}
-
-void Map::TriggerInteraction(NPC* npc) {
+void Map::TriggerInteraction(const std::shared_ptr<NPC>& npc) {
     if (m_InteractionCallback) {
         m_InteractionCallback(npc);
     } else {
@@ -856,7 +848,8 @@ void Map::TriggerInteraction(NPC* npc) {
 }
 
 void Map::UpdateApproachTarget() {
-    if (m_ApproachNPC && m_NPCApproachActive && GetPlayer()) {
-        m_ApproachNPC->SetChaseTarget(GetPlayerGridX(), GetPlayerGridY());
+    auto npc = m_ApproachNPC.lock();
+    if (npc && m_NPCApproachActive && GetPlayer()) {
+        npc->SetChaseTarget(GetPlayerGridX(), GetPlayerGridY());
     }
 }

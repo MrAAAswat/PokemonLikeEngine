@@ -95,4 +95,5 @@ set(TEST_FILES
     BattleEventTest.cpp
     StatStageTest.cpp
     NpcActionsTest.cpp
+    NpcLifetimeTest.cpp
 )

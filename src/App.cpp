@@ -110,7 +110,7 @@ void App::InitSystems() {
     
     m_Renderer = std::make_shared<Util::Renderer>();
     m_Map = std::make_shared<Map>();
-    m_Map->SetInteractionCallback([this](NPC* npc) {
+    m_Map->SetInteractionCallback([this](const std::shared_ptr<NPC>& npc) {
         m_Character->StopMoving();
         npc->FaceToward(m_Character->GetGridX(), m_Character->GetGridY());
         const auto lines = npc->Interact(*m_Character);
@@ -139,31 +139,6 @@ void App::InitSystems() {
     m_InventoryMenu = std::make_shared<InventoryMenu>(m_Renderer);
     m_BattleUI->SetInventoryMenu(m_InventoryMenu);
     m_BattleUI->SetPlayer(m_Character);
-    m_Map->SetBattleCallback([this](NPC* npc) {
-        m_PendingBattleFlag = npc->GetInteractFlag();
-        m_PendingRewardItem = npc->GetRewardItemName();
-        m_PendingRewardQty  = npc->GetRewardQuantity();
-        m_PendingRewardCategory = npc->GetRewardItemCategory();
-        m_PendingRewardMoney = npc->GetRewardMoney();
-
-        m_Character->SetVisible(false);
-        m_Map->SetVisible(false);
-        m_BattleUI->StartTrainerBattle(m_Character->GetParty(), npc->GetParty(), m_PendingBattleFlag);
-        
-        // ─── NEW AUDIO LOOKUP LAYER ──────────────────────────────────
-        std::string battleTrack = GetMapBGM(npc->GetInteractFlag());
-        
-        // If it handed back the overworld default, it means this NPC has no custom music.
-        // Switch it to use the default battle music instead!
-        if (battleTrack == GetMapBGM("DEFAULT")) {
-            battleTrack = GetMapBGM("DEFAULT_BATTLE");
-        }
-        
-        PlayBGM(battleTrack);
-
-        m_CurrentState = State::BATTLE;
-        }
-        );
     
 }
 
@@ -345,7 +320,7 @@ void App::ProcessBattleState() {
             }
 
             // Clear any leftover interaction state from before the battle
-            m_ActiveNPC = nullptr;
+            m_ActiveNPC.reset();
             m_CurrentDialogueLines.clear();
             m_Map->SetPaused(false);
 
@@ -535,7 +510,7 @@ void App::HandleOverworldInteraction(int checkX, int checkY) {
         else if (playerDir == Character::Direction::RIGHT) targetNPC->SetDirection(Character::Direction::LEFT);
 
         const auto lines = targetNPC->Interact(*m_Character);
-        OpenDialogue(std::vector<DialogueLine>(lines.begin(), lines.end()), targetNPC.get());
+        OpenDialogue(std::vector<DialogueLine>(lines.begin(), lines.end()), targetNPC);
     }
     else {
         std::string collectedItem = m_Map->CollectItemAt(checkX, checkY, *m_Character);

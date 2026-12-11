@@ -124,8 +124,9 @@ private:
     State m_CurrentState = State::START;
     bool m_JustFinishedMoving = false;
     std::shared_ptr<Player> m_Character;
-    //std::shared_ptr<NPC> m_ActiveNPC = nullptr;
-    NPC* m_ActiveNPC = nullptr;
+    // The NPC whose dialogue is open; its action runs when the dialogue closes.
+    // Weak: Map owns NPCs, and loading a level destroys them.
+    std::weak_ptr<NPC> m_ActiveNPC;
     // --- Your UI components ---
     std::shared_ptr<Util::GameObject> m_DialogueUI;
     std::shared_ptr<Util::Text> m_DialogueText;
@@ -207,7 +208,7 @@ private:
     // ---- Dialogue (src/AppDialogue.cpp) ----
     // Opens the dialogue box on `lines`; `npc` runs its action when it closes
     // (nullptr: none). Shows the first line if there is one.
-    void OpenDialogue(const std::vector<DialogueLine>& lines, NPC* npc);
+    void OpenDialogue(const std::vector<DialogueLine>& lines, std::shared_ptr<NPC> npc);
     // A plain message from a menu (no NPC action afterwards). Ignores no lines.
     void ShowDialogue(const std::vector<DialogueLine>& lines);
     void ShowDialogueLine();
