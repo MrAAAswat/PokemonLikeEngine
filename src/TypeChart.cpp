@@ -1,4 +1,5 @@
 #include "TypeChart.hpp"
+#include "ResourcePaths.hpp"
 #include "Util/Logger.hpp"
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -26,7 +27,7 @@ bool TypeChart::ParseType(const std::string& name, PokemonType& out) {
 }
 
 void TypeChart::Init() {
-    LoadFromFile(std::string(RESOURCE_DIR) + "/data/types.json");
+    LoadFromFile(ResourcePaths::Root() + "/data/types.json");
 }
 
 bool TypeChart::LoadFromFile(const std::string& path) {

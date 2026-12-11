@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "ResourcePaths.hpp"
 #include "Map.hpp"
 #include "Prop.hpp"
 #include "GameConfig.hpp" 
@@ -14,7 +15,7 @@
 
 using json = nlohmann::json;
 
-const std::string RES        = std::string(RESOURCE_DIR);
+const std::string RES        = ResourcePaths::Root();
 const std::string TILE_DIR   = RES + "/tiles/";
 const std::string MAP_DIR    = RES + "/maps/";
 const std::string PROP_DIR   = RES + "/props/";
@@ -371,7 +372,7 @@ void Map::LoadConnections(const std::string& filepath) {
         std::cerr << "ERROR: Could not open connections file at " << filepath << "!\n";
         return;
     }
-    const std::string BASE = std::string(RESOURCE_DIR) + "/maps/";
+    const std::string BASE = ResourcePaths::Root() + "/maps/";
     std::string line;
     while (std::getline(file, line)) {
         if (line.empty() || line.rfind("//", 0) == 0) continue;

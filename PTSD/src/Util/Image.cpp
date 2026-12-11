@@ -10,6 +10,7 @@
 #include "Util/TransformUtils.hpp"
 
 #include "config.hpp"
+#include "Util/AssetsPath.hpp"
 #include <glm/fwd.hpp>
 
 std::shared_ptr<SDL_Surface> LoadSurface(const std::string &filepath) {
@@ -76,8 +77,8 @@ void Image::Draw(const Core::Matrices &data) {
 void Image::InitProgram() {
     // TODO: Create `BaseProgram` from `Program` and pass it into `Drawable`
     s_Program =
-        std::make_unique<Core::Program>(PTSD_ASSETS_DIR "/shaders/Base.vert",
-                                        PTSD_ASSETS_DIR "/shaders/Base.frag");
+        std::make_unique<Core::Program>(Util::AssetsPath("shaders/Base.vert"),
+                                        Util::AssetsPath("shaders/Base.frag"));
     s_Program->Bind();
 
     GLint location = glGetUniformLocation(s_Program->GetId(), "surface");

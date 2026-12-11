@@ -1,4 +1,5 @@
 #include "Player.hpp"
+#include "ResourcePaths.hpp"
 #include "GameConfig.hpp"
 #include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
@@ -16,7 +17,7 @@ Player::Player(float x, float y) : Character(x, y) {
 }
 
 void Player::LoadSprites() {
-    const std::string CHAR_DIR = std::string(RESOURCE_DIR) + "/player/";
+    const std::string CHAR_DIR = ResourcePaths::Root() + "/player/";
 
     std::vector<std::string> downFrames  = {
         CHAR_DIR + "character_000.png",

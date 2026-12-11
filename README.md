@@ -69,11 +69,11 @@ Items persist across save files and are viewable in the inventory menu, sorted i
 │   ├── maps/                # CSV tile maps and map grid structural files
 │   ├── Pokémon/             # Front and back combat sprites
 │   ├── UI/ & Fonts/         # Menus, text assets, and HUD components
-│   └── [dialogue/, items/, npcs/, player/, tiles/, trainers.JSON]
+│   └── [dialogue/, items/, npcs/, player/, tiles/, trainers.json]
 ├── ScreenShots/          # Project screenshots
 ├── CMakeLists.txt        # Main build configuration
 ├── files.cmake           # Source compilation unit list
-└── savegame.json         # Persistent global game save file slot
+└── tests/                # Game-logic tests (googletest)
 ```
 
 `App` owns the `GameState`, which holds the current `Player`, `MapManager`, `BattleManager`, and `Inventory`. `MapManager` loads CSV tile data and manages collision via a grid of `Tile` objects. `BattleManager` is a state machine that drives combat using `Pokemon` and `Trainer` (enemy AI). All JSON data is loaded into singleton `Database` classes (e.g. `PokemonDatabase::getInstance()`) for global access.
@@ -105,15 +105,27 @@ This project is built directly on top of the PTSD framework (included as regular
    git clone https://github.com/MrAAAswat/PokemonLikeEngine.git
    ```
 
-2. Build the project:
-
-   > [!WARNING]
-   > Build in `Debug` mode — `Release` paths are not fully configured.
+2. Build and run for development (Debug, uses `Resources/` from the source tree):
 
    ```sh
    cmake -DCMAKE_BUILD_TYPE=Debug -B build # -G Ninja
    cmake --build build
+   ./build/PokemonRIPOFF
+   ctest --test-dir build/tests   # game-logic tests
    ```
+
+3. Make a Release build you can copy to another folder or machine:
+
+   ```sh
+   cmake -DCMAKE_BUILD_TYPE=Release -B build-release
+   cmake --build build-release
+   cmake --install build-release --component game --prefix dist/PokemonRIPOFF
+   cd build-release && cpack       # optional: PokemonRIPOFF-<version>-<OS>.zip
+   ```
+
+   `dist/PokemonRIPOFF/` then holds the game, its `Resources/` and PTSD's shaders, and runs from anywhere.
+
+Saves (`save_slot_N.json`) and `settings.json` are stored per user: `%APPDATA%\PokemonRIPOFF` on Windows, `~/.local/share/PokemonRIPOFF` on Linux. Saves from older versions, which were written to the folder the game was started from, are copied there on first start.
 
 For more on the underlying framework, see the [PTSD README](https://github.com/ntut-open-source-club/practical-tools-for-simple-design).
 

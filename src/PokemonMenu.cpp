@@ -1,11 +1,12 @@
 #include "PokemonMenu.hpp"
+#include "ResourcePaths.hpp"
 #include "ResourceManager.hpp"
 #include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
 #include "Util/Logger.hpp"
 #include <string>
 
-const std::string POKEMON_RES = std::string(RESOURCE_DIR) + "/Pokemon/";
+const std::string POKEMON_RES = ResourcePaths::Root() + "/Pokemon/";
 
 // Helper to get a type name string (you may already have this elsewhere)
 static std::string TypeToString(PokemonType type) {
@@ -33,9 +34,9 @@ PokemonMenu::PokemonMenu(std::shared_ptr<Util::Renderer> renderer)
     : m_Renderer(renderer)
 {
         // Load background for party list
-    m_PartyBgImage = ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/Party_bg.png");
+    m_PartyBgImage = ResourceManager::GetImageStore().Get(ResourcePath("/UI/Party_bg.png"));
     // Load background for stats preview – create or download a suitable image!
-    m_StatsBgImage = ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/pokedex_menu.png");
+    m_StatsBgImage = ResourceManager::GetImageStore().Get(ResourcePath("/UI/pokedex_menu.png"));
 
     m_BoxUI = std::make_shared<Util::GameObject>();
     // Start with party list background
@@ -47,7 +48,7 @@ PokemonMenu::PokemonMenu(std::shared_ptr<Util::Renderer> renderer)
     m_Renderer->AddChild(m_BoxUI);
 
     m_CursorUI = std::make_shared<Util::GameObject>();
-    auto cursorImg = ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/Cursor.png");
+    auto cursorImg = ResourceManager::GetImageStore().Get(ResourcePath("/UI/Cursor.png"));
     m_CursorUI->SetDrawable(cursorImg);
     m_CursorUI->SetZIndex(92.0f);
     m_CursorUI->SetVisible(false);
@@ -89,7 +90,7 @@ void PokemonMenu::BuildSlots(const std::vector<std::shared_ptr<Pokemon>>& party)
         auto spriteObj = std::make_shared<Util::GameObject>();
         auto spriteImg = ResourceManager::GetImageStore().Get(spritePath);
         if (!spriteImg) {
-            spriteImg = ResourceManager::GetImageStore().Get(RESOURCE_DIR "/Pokemon/placeholder.png");
+            spriteImg = ResourceManager::GetImageStore().Get(ResourcePath("/Pokemon/placeholder.png"));
         }
         spriteObj->SetDrawable(spriteImg);
         spriteObj->m_Transform.scale = {SPRITE_SCALE, SPRITE_SCALE};
@@ -101,7 +102,7 @@ void PokemonMenu::BuildSlots(const std::vector<std::shared_ptr<Pokemon>>& party)
                          + "HP: " + std::to_string(p->GetCurrentHP()) + "/" + std::to_string(p->GetMaxHP());
         
         auto textDraw = std::make_shared<Util::Text>(
-            RESOURCE_DIR "/Fonts/power clear.ttf", 24, info, Util::Color(255, 255, 255));
+            ResourcePath("/Fonts/power clear.ttf"), 24, info, Util::Color(255, 255, 255));
         auto textObj = std::make_shared<Util::GameObject>();
         textObj->SetDrawable(textDraw);
         textObj->SetZIndex(91.0f);
@@ -132,7 +133,7 @@ void PokemonMenu::BuildPreviewSlot(const Pokemon& pkmn) {
     auto spriteImg = ResourceManager::GetImageStore().Get(spritePath);
     if (!spriteImg) {
         spriteImg = ResourceManager::GetImageStore().Get(
-            RESOURCE_DIR "/Pokemon/placeholder.png");
+            ResourcePath("/Pokemon/placeholder.png"));
     }
     slot.sprite = std::make_shared<Util::GameObject>();
     slot.sprite->SetDrawable(spriteImg);
@@ -162,7 +163,7 @@ void PokemonMenu::BuildPreviewSlot(const Pokemon& pkmn) {
     info += "\n[Z] Choose this Pokemon   [X] Cancel";
 
     auto textDraw = std::make_shared<Util::Text>(
-        RESOURCE_DIR "/Fonts/power clear.ttf", 20, info,
+        ResourcePath("/Fonts/power clear.ttf"), 20, info,
         Util::Color(255, 255, 255));
     slot.text = std::make_shared<Util::GameObject>();
     slot.text->SetDrawable(textDraw);

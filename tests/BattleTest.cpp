@@ -1,3 +1,4 @@
+#include "ResourcePaths.hpp"
 #include "BattleManager.hpp"
 #include "TestHelpers.hpp"
 #include <cstdlib>
@@ -196,7 +197,7 @@ TEST_F(BattleTest, StruggleWhenOutOfPP) {
 // ---- Soak test -------------------------------------------------------------
 
 TEST_F(BattleTest, RandomBattlesEndWithoutBreakingInvariants) {
-    std::ifstream f(std::string(RESOURCE_DIR) + "/data/pokemon.json");
+    std::ifstream f(ResourcePaths::Root() + "/data/pokemon.json");
     ASSERT_TRUE(f.is_open());
     nlohmann::json data = nlohmann::json::parse(f);
     std::vector<std::string> species;

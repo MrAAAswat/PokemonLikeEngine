@@ -1,4 +1,5 @@
 #include "MoveDatabase.hpp"
+#include "ResourcePaths.hpp"
 #include "Util/Logger.hpp"
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -52,7 +53,7 @@ static MoveCategory ParseCategory(const std::string& catStr) {
 // --- Main Init ---
 void MoveDatabase::Init() {
     // Open the JSON file (Adjust path to your project's directory structure)
-    const std::string RES        = std::string(RESOURCE_DIR);
+    const std::string RES        = ResourcePaths::Root();
     const std::string MOVES = RES + "/data/moves.json";
     std::ifstream file(MOVES);
     if (!file.is_open()) {

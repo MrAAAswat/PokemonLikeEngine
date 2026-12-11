@@ -1,4 +1,5 @@
 #include "ShopMenu.hpp"
+#include "ResourcePaths.hpp"
 #include "ResourceManager.hpp"
 #include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
@@ -8,7 +9,7 @@ ShopMenu::ShopMenu(std::shared_ptr<Util::Renderer> renderer)
 {
     // ── Full‑screen background (same as inventory) ──────────────────────
     m_BoxUI = std::make_shared<Util::GameObject>();
-    auto boxImg = ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/itemstorage_bg.PNG");
+    auto boxImg = ResourceManager::GetImageStore().Get(ResourcePath("/UI/itemstorage_bg.PNG"));
     m_BoxUI->SetDrawable(boxImg);
     m_BoxUI->SetZIndex(90.0f);
     m_BoxUI->m_Transform.translation = {0.0f, 0.0f};
@@ -18,7 +19,7 @@ ShopMenu::ShopMenu(std::shared_ptr<Util::Renderer> renderer)
 
     // ── Cursor ───────────────────────────────────────────────────────────
     m_CursorUI = std::make_shared<Util::GameObject>();
-    auto cursorImg = ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/Cursor.png");
+    auto cursorImg = ResourceManager::GetImageStore().Get(ResourcePath("/UI/Cursor.png"));
     m_CursorUI->SetDrawable(cursorImg);
     m_CursorUI->SetZIndex(92.0f);
     m_CursorUI->SetVisible(false);
@@ -26,7 +27,7 @@ ShopMenu::ShopMenu(std::shared_ptr<Util::Renderer> renderer)
 
     // ── Money display ────────────────────────────────────────────────────
     m_MoneyText = std::make_shared<Util::Text>(
-        RESOURCE_DIR "/Fonts/power clear.ttf", 30,
+        ResourcePath("/Fonts/power clear.ttf"), 30,
         "Money: $0", Util::Color(50, 50, 50));
     m_MoneyTextObj = std::make_shared<Util::GameObject>();
     m_MoneyTextObj->SetDrawable(m_MoneyText);
@@ -116,7 +117,7 @@ void ShopMenu::RebuildDisplay() {
 
         // Text only
         auto txt = std::make_shared<Util::Text>(
-            RESOURCE_DIR "/Fonts/power clear.ttf", 22,
+            ResourcePath("/Fonts/power clear.ttf"), 22,
             line.text, Util::Color(70, 70, 70));
         auto txtObj = std::make_shared<Util::GameObject>();
         txtObj->SetDrawable(txt);

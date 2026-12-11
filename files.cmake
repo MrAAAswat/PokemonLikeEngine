@@ -29,6 +29,7 @@ set(SRC_FILES
     PCMenu.cpp
     GameSettings.cpp
     SettingsMenu.cpp
+    ResourcePaths.cpp
     TypeChart.cpp
 
 
@@ -69,6 +70,7 @@ set(INCLUDE_FILES
     PCMenu.hpp
     GameSettings.hpp
     SettingsMenu.hpp
+    ResourcePaths.hpp
     TypeChart.hpp
 )
 
@@ -80,4 +82,5 @@ set(TEST_FILES
     PokemonTest.cpp
     SaveSystemTest.cpp
     DataConsistencyTest.cpp
+    ResourcePathsTest.cpp
 )

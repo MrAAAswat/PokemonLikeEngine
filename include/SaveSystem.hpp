@@ -1,5 +1,6 @@
 #pragma once
 #include "Character.hpp"   // InventoryData
+#include "ResourcePaths.hpp"
 #include "GameFlags.hpp"
 #include "Item.hpp"
 #include "Pokemon.hpp"
@@ -22,6 +23,11 @@ namespace SaveSystem {
     constexpr int MAX_SAVE_SLOTS = 3;
     const std::string SAVE_SLOT_PREFIX = "save_slot";
 
+    // Full path of save slot `slot` (0-based) in the per-user folder.
+    inline std::string SlotPath(int slot) {
+        return ResourcePaths::UserFile(SAVE_SLOT_PREFIX + "_" + std::to_string(slot) + ".json");
+    }
+
     struct GameState {
         std::string mapPath;
         int gridX;
@@ -40,7 +46,7 @@ namespace SaveSystem {
 
     inline std::string ToRelativeMapPath(const std::string& fullPath) {
         if (fullPath.empty()) return fullPath;
-        static const std::string resDir(RESOURCE_DIR);
+        const std::string& resDir = ResourcePaths::Root();
         if (fullPath.rfind(resDir, 0) == 0) {
             std::string rel = fullPath.substr(resDir.length());
             while (!rel.empty() && (rel[0] == '/' || rel[0] == '\\'))
@@ -58,7 +64,7 @@ namespace SaveSystem {
             return storedPath;
         if (storedPath.find("GENERATED_CAVE") == 0)
             return storedPath;
-        return std::string(RESOURCE_DIR) + "/" + storedPath;
+        return ResourcePaths::Root() + "/" + storedPath;
     }
 
     // ------------------------------------------------------------------

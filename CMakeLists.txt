@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.16)
-project(PokemonRIPOFF)
+project(PokemonRIPOFF VERSION 0.1.0)
+
+# Single-config generators (Makefiles, Ninja) default to Debug, as before.
+if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
+endif()
 
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 set(CMAKE_CXX_STANDARD 17)
@@ -53,12 +58,9 @@ else()
     target_compile_options(PokemonGame PRIVATE -Wall -Wextra -pedantic)
 endif()
 
-if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-    target_compile_definitions(PokemonGame PUBLIC RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Resources")
-else()
-    message(FATAL_ERROR "relative RESOURCE_DIR is WIP, Please use `-DCMAKE_BUILD_TYPE=Debug` build for now.")
-    # target_compile_definitions(PokemonGame PUBLIC RESOURCE_DIR="${CMAKE_INSTALL_PREFIX}/Resources")
-endif()
+# Resources/ is found at runtime (include/ResourcePaths.hpp). The source-tree
+# path is only the last fallback, for running straight from the build folder.
+target_compile_definitions(PokemonGame PUBLIC DEV_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Resources")
 
 target_include_directories(PokemonGame SYSTEM PUBLIC ${DEPENDENCY_INCLUDE_DIRS})
 target_include_directories(PokemonGame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/PTSD/include)
@@ -83,6 +85,40 @@ target_link_libraries(${PROJECT_NAME}
     SDL2::SDL2main
     PokemonGame
 )
+
+if(MINGW)
+    # Link the MinGW runtime (libstdc++, libgcc, winpthread) into the .exe so it
+    # runs on machines without MinGW, whatever DLLs are on PATH.
+    target_link_options(${PROJECT_NAME} PRIVATE -static)
+endif()
+
+# ---- Install / package ---------------------------------------------------
+# Flat layout, runnable from any folder:
+#   PokemonRIPOFF[.exe]
+#   Resources/            game data and assets
+#   ptsd-assets/shaders/  PTSD's shaders (PTSD/include/Util/AssetsPath.hpp)
+# Only the "game" component is packaged: the bundled libraries (SDL, freetype,
+# spdlog, ...) register install rules of their own that we don't want.
+#   cmake --build build --config Release
+#   cmake --install build --component game --prefix dist
+#   cpack --config build/CPackConfig.cmake      (makes a .zip)
+install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION . COMPONENT game)
+install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/Resources/ DESTINATION Resources COMPONENT game
+        PATTERN "PotentialAssests" EXCLUDE      # unused candidate assets
+        PATTERN ".gitkeep" EXCLUDE)
+install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/PTSD/assets/shaders DESTINATION ptsd-assets COMPONENT game)
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/README.md ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE
+        DESTINATION . COMPONENT game)
+
+set(CPACK_PACKAGE_NAME ${PROJECT_NAME})
+set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+set(CPACK_GENERATOR ZIP)
+set(CPACK_ARCHIVE_COMPONENT_INSTALL ON)
+set(CPACK_COMPONENT_INCLUDE_TOPLEVEL_DIRECTORY ON)   # zip contains PokemonRIPOFF-<ver>-<OS>/
+set(CPACK_COMPONENTS_ALL game)
+set(CPACK_PACKAGE_FILE_NAME "${PROJECT_NAME}-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}")
+set(CPACK_ARCHIVE_GAME_FILE_NAME "${PROJECT_NAME}-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}")
+include(CPack)
 
 # ---- Tests ---------------------------------------------------------------
 # Headless tests of the game logic (no window). See tests/CMakeLists.txt.

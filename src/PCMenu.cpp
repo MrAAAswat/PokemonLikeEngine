@@ -1,11 +1,12 @@
 #include "PCMenu.hpp"
+#include "ResourcePaths.hpp"
 #include "ResourceManager.hpp"
 #include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
 #include <algorithm>
 
 namespace {
-    const std::string FONT = RESOURCE_DIR "/Fonts/power clear.ttf";
+    const std::string FONT = ResourcePath("/Fonts/power clear.ttf");
 
     std::shared_ptr<Util::GameObject> MakeObject(float z) {
         auto obj = std::make_shared<Util::GameObject>();
@@ -32,11 +33,11 @@ PCMenu::PCMenu(std::shared_ptr<Util::Renderer> renderer)
     : m_Renderer(renderer)
 {
     m_Background = MakeObject(90.0f);
-    m_Background->SetDrawable(ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/itemstorage_bg.png"));
+    m_Background->SetDrawable(ResourceManager::GetImageStore().Get(ResourcePath("/UI/itemstorage_bg.png")));
     m_Renderer->AddChild(m_Background);
 
     m_CursorUI = MakeObject(92.0f);
-    m_CursorUI->SetDrawable(ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/Cursor.png"));
+    m_CursorUI->SetDrawable(ResourceManager::GetImageStore().Get(ResourcePath("/UI/Cursor.png")));
     m_Renderer->AddChild(m_CursorUI);
 
     m_Preview = MakeObject(93.0f);
@@ -168,7 +169,7 @@ void PCMenu::Refresh() {
         m_CursorUI->SetVisible(true);
 
         auto img = ResourceManager::GetImageStore().Get(
-            RESOURCE_DIR "/Pokemon/" + selected->GetName() + "_front_1.png");
+            ResourcePath("/Pokemon/") + selected->GetName() + "_front_1.png");
         m_Preview->SetDrawable(img);
         m_Preview->SetVisible(img != nullptr);
     } else {

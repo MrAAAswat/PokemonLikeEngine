@@ -22,7 +22,6 @@ public:
 
 private:
     static constexpr int MAX_SLOTS = 3;
-    static const     std::string SLOT_PREFIX;
 
     struct SlotInfo {
         bool        exists      = false;

@@ -1,4 +1,5 @@
 #include "ItemDatabase.hpp"
+#include "ResourcePaths.hpp"
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include "Util/Logger.hpp"
@@ -10,7 +11,7 @@ using json = nlohmann::json;    // <-- allow bare 'json'
 // If PROP_DIR is not defined anywhere, define it here.
 // It should match the folder where item textures are stored.
 #ifndef PROP_DIR
-#define PROP_DIR std::string(RESOURCE_DIR) + "/items/"
+#define PROP_DIR ResourcePaths::Root() + "/items/"
 #endif
 
 void ItemDatabase::Load(const std::string& jsonPath) {

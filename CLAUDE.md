@@ -11,10 +11,11 @@ This file describes the repo as of the `improve/fixes-tests-gameplay` branch (20
 ```bash
 cmake -DCMAKE_BUILD_TYPE=Debug -B build
 cmake --build build -j4
-./build/PokemonRIPOFF          # run from the repo root
+./build/PokemonRIPOFF
 ```
 
-- **Debug only.** `CMakeLists.txt` stops with `FATAL_ERROR` for any other build type, because `RESOURCE_DIR` is an absolute path to `Resources/` baked in at compile time. The binary only runs on the machine that built it.
+- **Release / packaging:** `cmake -DCMAKE_BUILD_TYPE=Release -B build-release`, build, then `cmake --install build-release --component game --prefix dist/PokemonRIPOFF` gives a folder that runs anywhere (`PokemonRIPOFF`, `Resources/`, `ptsd-assets/shaders/`); `cpack` in the build folder zips it. Only the `game` install component is packaged: bundled libraries register install rules of their own. On MinGW the game links its C++ runtime statically.
+- **Paths are found at runtime** (`ResourcePaths`, see §3); nothing depends on where the source tree is, except the last-resort fallback used when running from a build folder.
 - **First configure downloads dependencies** (SDL2, SDL2_image/ttf/mixer, GLEW, glm, spdlog, googletest, imgui, nlohmann/json) into `PTSD/lib/` and `build/_deps/`. It needs network access to GitHub. On Linux it also needs OpenGL headers (`libgl1-mesa-dev libglu1-mesa-dev`).
   - If `github.com/.../archive/refs/tags/...zip` downloads are blocked (some sandboxes), `git clone --depth 1 --branch <tag>` spdlog `v1.10.0`, googletest `v1.13.0` and imgui `v1.90.4-docking` into `PTSD/lib/<name>` and pass `-DFETCHCONTENT_SOURCE_DIR_SPDLOG=…` (and `_GOOGLETEST`, `_IMGUI`) pointing at them.
 - **Use `-j4` or lower** on machines with little RAM; `-j16` has been seen to get `cc1plus` killed.
@@ -30,8 +31,8 @@ ctest --test-dir build/tests --output-on-failure
 ```
 
 1. The build must succeed with no new warnings.
-2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: type chart, damage, enemy AI, turn order, escaping, PP/Struggle, stat formula, EXP/evolution, save round-trip and corrupt saves, a 2,000-battle soak test, and **data consistency** (every learnset move exists, every species knows a move by Lv 5, every `evolvesTo`/encounter/trainer species exists, `types.json` covers all 18 types). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`.
-3. GitHub Actions (`.github/workflows/ci.yml`) runs the same build and tests on Ubuntu 24.04 for every push and pull request. Run them locally first anyway.
+2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: resource/user-folder paths, type chart, damage, enemy AI, turn order, escaping, PP/Struggle, stat formula, EXP/evolution, save round-trip and corrupt saves, a 2,000-battle soak test, and **data consistency** (every learnset move exists, every species knows a move by Lv 5, every `evolvesTo`/encounter/trainer species exists, `types.json` covers all 18 types). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`.
+3. GitHub Actions (`.github/workflows/ci.yml`) runs the same build and tests on Ubuntu 24.04 for every push and pull request, and checks the `cmake --install` layout. A `v*` tag builds Release and attaches the Linux zip to a GitHub release. Run the tests locally first anyway.
 4. UI, maps and animation can only be checked by running the game. Say so in your summary if you couldn't.
 
 ---
@@ -49,7 +50,7 @@ PTSD/               Vendored, locally modified framework. Don't edit unless the 
 Resources/
   data/             JSON game data (see §4)
   maps/             <Name>_ground.csv + <Name>_props.csv per map, connections.txt
-  trainers.JSON     Trainer parties (note the uppercase extension)
+  trainers.json     Trainer parties
   Pokemon/, Battle_anim/, UI/, audio/, tiles/, props/, npcs/, player/, ...  assets
   PotentialAssests/ Unused candidate assets
 ```
@@ -64,7 +65,7 @@ Resources/
 
 `App::State`: `START → TITLE → UPDATE` (overworld) and from there `DIALOGUE`, `START_MENU`, `POKEMON_MENU`, `INVENTORY_MENU`, `BATTLE`, `SHOP`, `PC`, `SETTINGS`, `END`. `App::Update()` dispatches to one `Process<State>State()` per state.
 
-- `App::Start()` initialises databases (`MoveDatabase`, `PokemonDatabase`, `TrainerDatabase`, `ItemDatabase`), settings and the title screen.
+- `App::Start()` copies saves/settings from older versions into the user folder (`ResourcePaths::MigrateLegacyUserFiles`), then initialises databases (`MoveDatabase`, `PokemonDatabase`, `TrainerDatabase`, `ItemDatabase`), settings and the title screen.
 - `App::InitGameLoad(slot)` clears `GameFlags`, then loads a save slot (or starts a new game) — called once per run; there is no return-to-title.
 - Overworld: `HandleOverworldInteraction` (NPCs, props such as the PC), `HandleOverworldWarping` (doors), `HandleOverworldEncounters` (wild battles on grass).
 - `ProcessDialogueState` (~316 lines) runs NPC actions after dialogue. NPC `action` values: `HEAL`, `SHOP`, `BATTLE`, `GIVE_ITEM`, `CHECK_ITEM`, `SELECT_STARTER`, `BUY_POKEMON`, `WARP`, `NONE`.
@@ -76,13 +77,20 @@ Resources/
 - `BattleUI` (~1,430 lines) — rendering and menus; `BattleAnimator` / `BattleAnimation` / `PokeballAnimator` — animations.
 - **Manager → UI communication is a queue of strings with inline tags**: `[ANIM:…]`, `[SYNC_PLAYER]n`, `[SYNC_ENEMY]n`, `[LEVEL_UP]`, `[LEARN_MOVE]`, `[REFRESH_PLAYER]`, `[BAG_MENU]`. If you add a tag, handle it in `BattleUI` and list it here. Long-term plan is typed events (see §6).
 
+### Paths
+
+- `ResourcePaths` (`include/ResourcePaths.hpp`) — `ResourcePath("UI/x.png")` / `ResourcePaths::Root()` for read-only data; found at startup as `$POKEMON_RESOURCE_DIR`, else `Resources/` next to the executable, else the source tree (`DEV_RESOURCE_DIR`), else `./Resources`. Use it for every asset path; there is no `RESOURCE_DIR` macro any more.
+- `ResourcePaths::UserFile(name)` — per-user folder for saves and settings: `$POKEMON_USER_DIR`, else SDL's pref path (`%APPDATA%\PokemonRIPOFF`, `~/.local/share/PokemonRIPOFF`). Tests point `POKEMON_USER_DIR` at a temp folder.
+- PTSD finds its shaders the same way (`PTSD/include/Util/AssetsPath.hpp`: `$PTSD_ASSETS_DIR`, `ptsd-assets/` next to the executable, then the source tree). This and the two shader lines in `PTSD/src/Util/Image.cpp` / `Text.cpp` are local PTSD changes.
+- Map paths are absolute at runtime; saves store them relative to `Resources/`; `encounters.json` keys are `"Resources/" + relative path`.
+
 ### Data and state
 
 - `Pokemon` — stats computed from species base stats and level with the standard formula; moves with PP; status; held item; caught ball.
-- `PokemonDatabase` (`pokemon.json`), `MoveDatabase` (`moves.json`, `STRUGGLE_MOVE`), `TypeChart` (`types.json`), `TrainerDatabase` (`trainers.JSON`), `ItemDatabase` (`items.json`), `ItemHelper` (item effects) — static singletons loaded at start.
-- `SaveSystem` (header-only, `include/SaveSystem.hpp`) — `save_slot_<N>.json` (3 slots) written to the **current working directory**. Stores map, position, party, PC box, inventory, money, flags, looted items. `LoadGame` returns `false` for a missing or corrupt file and then changes nothing (the slot starts a new game).
+- `PokemonDatabase` (`pokemon.json`), `MoveDatabase` (`moves.json`, `STRUGGLE_MOVE`), `TypeChart` (`types.json`), `TrainerDatabase` (`trainers.json`), `ItemDatabase` (`items.json`), `ItemHelper` (item effects) — static singletons loaded at start.
+- `SaveSystem` (header-only, `include/SaveSystem.hpp`) — `save_slot_<N>.json` (3 slots) in the per-user folder (`SaveSystem::SlotPath(n)`). Stores map, position, party, PC box, inventory, money, flags, looted items. `LoadGame` returns `false` for a missing or corrupt file and then changes nothing (the slot starts a new game).
 - Global state: `GameFlags::Flags` (story flags), `LootedItems`, `GameConfig::DoorRouting`.
-- `GameSettings` — `settings.json` in the working directory (volume).
+- `GameSettings` — `settings.json` in the per-user folder (volume).
 
 ### Maps
 
@@ -101,7 +109,7 @@ Resources/
 | A move | `Resources/data/moves.json` (`type`, `category`, `power`, `accuracy`, `pp`, `animation_key`, optional `effect`/`effectChance`, optional `note` for unimplemented mechanics) + animation in `battle_anim.json` / `TEST.json` |
 | A type matchup | `Resources/data/types.json` |
 | An item | `Resources/data/items.json`; new effect types need `ItemHelper` |
-| An NPC / trainer | `npcs.json` (+ a `GameConfig::NPC_*` constant), place its ID in a `_props.csv`; trainer parties in `trainers.JSON` |
+| An NPC / trainer | `npcs.json` (+ a `GameConfig::NPC_*` constant), place its ID in a `_props.csv`; trainer parties in `trainers.json` |
 | A map | `_ground.csv` + `_props.csv`, `connections.txt`, `bgm_mapping.json`, `encounters.json` if it has grass |
 
 Every name used across files (moves in learnsets, species in encounters/trainers) must exist, or it is skipped with a warning at load. `DataConsistencyTest` checks this.
@@ -113,15 +121,15 @@ Every name used across files (moves in learnsets, species in encounters/trainers
 - C++17, classes `PascalCase`, members `m_Name`, statics `s_Name`, 4-space indent. Format new and changed code with the root `.clang-format`; existing files haven't been reformatted, so don't reformat lines you aren't changing.
 - Prefer moving hard-coded data into `Resources/data/*.json` over adding constants to code.
 - Randomness currently uses `rand()`; don't add new kinds of RNG without a reason.
-- Don't commit: `build/`, `save_slot_*.json`, `settings.json`, editor swap files (all in `.gitignore`).
+- Don't commit: `build/`, `build-*/`, `dist/`, `save_slot_*.json`, `settings.json`, editor swap files (all in `.gitignore`).
 - Don't edit `PTSD/` for game features.
-- Keep `README.md` in sync; its layout section still describes an older layout (`savegame.json`, `Resources/Pokémon/`, `Trainer`, `getInstance()`).
+- Keep `README.md` in sync; its layout section still describes an older layout (`Resources/Pokémon/`, `Trainer`, `getInstance()`).
 
 ---
 
 ## 6. Current state and backlog
 
-Verified on Windows (MinGW) with `ctest`: 41 tests pass. Working: stat scaling, saves (level, EXP, PP, status, held item, PC box), corrupt-save handling, status conditions, PP/Struggle, move learning/replacement, evolution (55 species), catching, switching in after a faint, full type chart, trainer AI, escape odds.
+Verified on Windows (MinGW) with `ctest`: 49 tests pass. Working: runtime resource and user-folder paths, save migration, stat scaling, saves (level, EXP, PP, status, held item, PC box), corrupt-save handling, status conditions, PP/Struggle, move learning/replacement, evolution (55 species), catching, switching in after a faint, full type chart, trainer AI, escape odds.
 
 ### Gameplay gaps (highest priority first)
 
@@ -132,9 +140,8 @@ Verified on Windows (MinGW) with `ctest`: 41 tests pass. Working: stat scaling, 
 
 ### Infrastructure
 
-- Make Release builds work (copy `Resources/` next to the binary; resolve it relative to the executable). Write saves/settings to a user data folder.
+- Windows Release zips are made locally (`cpack`); CI only packages Linux on version tags. A Windows CI job (MinGW) would need its own setup.
 - Decide whether `README.pdf` belongs in git.
-- Rename `Resources/Battle_anim/Trovão.png` to ASCII.
 
 ### Structure (do incrementally, not as one big rewrite)
 

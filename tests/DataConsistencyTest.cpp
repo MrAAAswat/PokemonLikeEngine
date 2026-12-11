@@ -1,6 +1,7 @@
 // Cross-checks the JSON files in Resources/ against each other. Names that
 // don't resolve are skipped with a warning at load, so the game would still run;
 // these tests catch them before that.
+#include "ResourcePaths.hpp"
 #include "TypeChart.hpp"
 #include <gtest/gtest.h>
 #include <fstream>
@@ -13,7 +14,7 @@ using json = nlohmann::json;
 namespace {
 
 json LoadJson(const std::string& relativePath) {
-    std::ifstream f(std::string(RESOURCE_DIR) + "/" + relativePath);
+    std::ifstream f(ResourcePaths::Root() + "/" + relativePath);
     EXPECT_TRUE(f.is_open()) << relativePath;
     if (!f.is_open()) return json::object();
     return json::parse(f);   // a parse error fails the test with the message
@@ -99,7 +100,7 @@ TEST_F(DataConsistencyTest, EncounterSpeciesExist) {
 }
 
 TEST_F(DataConsistencyTest, TrainerSpeciesExist) {
-    json trainers = LoadJson("trainers.JSON");
+    json trainers = LoadJson("trainers.json");
     for (const auto& [id, t] : trainers["trainers"].items())
         for (const auto& member : t["party"])
             EXPECT_TRUE(s_Species.count(member["species"].get<std::string>()))

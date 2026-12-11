@@ -502,3 +502,7 @@ savegame.json
 
 # Editor swap files
 *.swp
+
+# Extra build folders and install/package output
+/build-*/
+/dist/

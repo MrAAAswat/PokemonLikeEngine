@@ -18,7 +18,8 @@ public:
     static void ApplyVolume();
 
 private:
-    static inline const std::string FILE_PATH = "settings.json";
+    // settings.json in the per-user folder.
+    static std::string FilePath();
     static inline int s_Volume = 50;
 };
 

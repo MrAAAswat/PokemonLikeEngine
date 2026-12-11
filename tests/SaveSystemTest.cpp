@@ -1,3 +1,4 @@
+#include "ResourcePaths.hpp"
 #include "SaveSystem.hpp"
 #include "TestHelpers.hpp"
 #include <filesystem>
@@ -29,17 +30,17 @@ protected:
 
 TEST_F(SaveSystemTest, RoundTrip) {
     SaveSystem::GameState state;
-    state.mapPath = std::string(RESOURCE_DIR) + "/maps/level";
+    state.mapPath = ResourcePaths::Root() + "/maps/level";
     state.gridX = 4;
     state.gridY = 7;
     state.direction = 2;
     state.money = 1234;
-    state.lastHealMapPath = std::string(RESOURCE_DIR) + "/maps/PokeCenter";
+    state.lastHealMapPath = ResourcePaths::Root() + "/maps/PokeCenter";
     state.lastHealX = 1;
     state.lastHealY = 2;
     state.inventory["Potion"] = InventoryData{};
     state.inventory["Potion"].quantity = 3;
-    state.lootedItems.insert(std::string(RESOURCE_DIR) + "/maps/level_5_5");
+    state.lootedItems.insert(ResourcePaths::Root() + "/maps/level_5_5");
 
     auto pika = MakePokemon("Pikachu", 12, {"Thunder Shock", "Growl"});
     pika->SetCurrentHP(10);

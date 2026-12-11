@@ -1,5 +1,6 @@
 ﻿#include "MapGenerator.hpp"
 #include <queue>
+#include "ResourcePaths.hpp"
 #include <unordered_set>
 #include <random>
 #include <iostream>
@@ -15,7 +16,7 @@ GeneratedMap MapGenerator::GenerateCave(int width, int height, int seed) {
     RNG rng(seed);
 
     StampCollection stamps = LoadStamps(
-        std::string(RESOURCE_DIR) + "/stamps/city_stamps.json");
+        ResourcePaths::Root() + "/stamps/city_stamps.json");
         // swap to cave_stamps.json for cave biome
 
     GeneratedMap result;

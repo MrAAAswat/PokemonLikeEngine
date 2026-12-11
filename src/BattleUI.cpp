@@ -1,4 +1,5 @@
 #include "BattleUI.hpp"
+#include "ResourcePaths.hpp"
 #include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
 #include "Util/Image.hpp"
@@ -10,9 +11,9 @@
 #include <cstdlib> // For rand()
 #include <algorithm> // For std::clamp
 
-const std::string POKEMON_RES = std::string(RESOURCE_DIR) + "/Pokemon/";
-const std::string BATTLE_RES = std::string(RESOURCE_DIR) + "/battle/";
-const std::string FONT_PATH = std::string(RESOURCE_DIR) + "/Fonts/PokemonClassic.ttf"; 
+const std::string POKEMON_RES = ResourcePaths::Root() + "/Pokemon/";
+const std::string BATTLE_RES = ResourcePaths::Root() + "/battle/";
+const std::string FONT_PATH = ResourcePaths::Root() + "/Fonts/PokemonClassic.ttf"; 
 
 BattleUI::BattleUI(std::shared_ptr<Util::Renderer> renderer) 
     : m_Renderer(renderer) 

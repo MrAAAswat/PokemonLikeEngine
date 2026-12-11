@@ -1,4 +1,5 @@
 #include "TrainerDatabase.hpp"
+#include "ResourcePaths.hpp"
 #include "PokemonDatabase.hpp"
 #include "Util/Logger.hpp"
 #include <nlohmann/json.hpp>
@@ -9,8 +10,8 @@ using json = nlohmann::json;
 std::unordered_map<std::string, TrainerData> TrainerDatabase::s_Trainers;
 
 void TrainerDatabase::Init() {
-    // Make sure RESOURCE_DIR is defined, or use your engine's path structure
-    std::ifstream file(std::string(RESOURCE_DIR) + "/trainers.json"); 
+    // trainers.json lives in Resources/
+    std::ifstream file(ResourcePaths::Root() + "/trainers.json"); 
     
     if (!file.is_open()) {
         LOG_ERROR("TrainerDatabase: Failed to open trainers.json");

@@ -1,4 +1,5 @@
 #include "App.hpp"
+#include "ResourcePaths.hpp"
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include "GameConfig.hpp"
@@ -25,7 +26,7 @@
 #include "TitleScreen.hpp"
 #include "GameSettings.hpp"
 
-const std::string RES      = std::string(RESOURCE_DIR);
+const std::string RES      = ResourcePaths::Root();
 const std::string MAP_DIR  = RES + "/maps/";
 
 // ==========================================
@@ -96,11 +97,15 @@ void App::End() {
 // ==========================================
 
 void App::InitSystems() {
+    // Saves and settings now live in the per-user folder; bring over any
+    // from the working directory (where older versions wrote them).
+    ResourcePaths::MigrateLegacyUserFiles();
+
     MoveDatabase::Init();
     TypeChart::Init();
     PokemonDatabase::Init();
     TrainerDatabase::Init();
-    ItemDatabase::Load(RESOURCE_DIR "/data/items.json");
+    ItemDatabase::Load(ResourcePath("/data/items.json"));
     srand(static_cast<unsigned int>(time(nullptr)));
     
     m_Renderer = std::make_shared<Util::Renderer>();
@@ -181,14 +186,13 @@ void App::InitGameLoad(int slot) {
     // Start from a clean slate; LoadGame fills these back in from the save.
     GameFlags::Flags.clear();
 
-    m_Map->LoadConnections(RESOURCE_DIR "/maps/connections.txt");
+    m_Map->LoadConnections(ResourcePath("/maps/connections.txt"));
 
     // Build the save-file path for the selected slot.
     // slot == -1 means New Game (no file to load).
     std::string savePath = "";
     if (slot >= 0) {
-        savePath = SaveSystem::SAVE_SLOT_PREFIX
-                 + "_" + std::to_string(slot) + ".json";
+        savePath = SaveSystem::SlotPath(slot);
     }
 
     SaveSystem::GameState loadedState;
@@ -230,7 +234,7 @@ void App::InitGameLoad(int slot) {
 
 void App::InitUI() {
     m_DialogueBoxUI = std::make_shared<Util::GameObject>();
-    auto boxImage = ResourceManager::GetImageStore().Get(RESOURCE_DIR "/UI/BWTextBox3.png");    
+    auto boxImage = ResourceManager::GetImageStore().Get(ResourcePath("/UI/BWTextBox3.png"));    
     m_DialogueBoxUI->SetDrawable(boxImage);
     m_DialogueBoxUI->SetZIndex(9.0f); 
     m_DialogueBoxUI->SetVisible(false);
@@ -239,7 +243,7 @@ void App::InitUI() {
 
     m_DialogueUI = std::make_shared<Util::GameObject>();
     m_DialogueText = std::make_shared<Util::Text>(
-        RESOURCE_DIR "/Fonts/power clear.ttf", 30, "...", Util::Color(50, 50, 50)
+        ResourcePath("/Fonts/power clear.ttf"), 30, "...", Util::Color(50, 50, 50)
     );
     m_DialogueUI->SetDrawable(m_DialogueText);
     m_DialogueUI->SetZIndex(10.0f);  
@@ -259,8 +263,7 @@ void App::PerformQuickSave() {
     if (m_ActiveSaveSlot < 0) {
         // Find the first empty slot by checking file existence.
         for (int i = 0; i < SaveSystem::MAX_SAVE_SLOTS; ++i) {
-            std::string path = SaveSystem::SAVE_SLOT_PREFIX
-                             + "_" + std::to_string(i) + ".json";
+            std::string path = SaveSystem::SlotPath(i);
             if (!std::filesystem::exists(path)) {
                 m_ActiveSaveSlot = i;
                 break;
@@ -272,8 +275,7 @@ void App::PerformQuickSave() {
     }
 
     // Build the correct file path for the current slot.
-    std::string savePath = SaveSystem::SAVE_SLOT_PREFIX
-                         + "_" + std::to_string(m_ActiveSaveSlot) + ".json";
+    std::string savePath = SaveSystem::SlotPath(m_ActiveSaveSlot);
 
     SaveSystem::GameState current;
     current.money           = m_Character->GetMoney();
@@ -683,10 +685,9 @@ void App::ReturnToStartMenu() {
 }
 
 std::shared_ptr<Pokemon> App::GenerateWildPokemon(const std::string& mapPath) {
-    std::string mapKey = mapPath;
-    auto idx = mapPath.find("Resources/");
-    if (idx != std::string::npos)
-        mapKey = mapPath.substr(idx);
+    // encounters.json keys look like "Resources/maps/level", whatever folder
+    // the resources were actually loaded from.
+    std::string mapKey = "Resources/" + SaveSystem::ToRelativeMapPath(mapPath);
 
     auto it = RandomEncounters::GetMapEncounters().find(mapKey);
     if (it == RandomEncounters::GetMapEncounters().end()) {
@@ -854,7 +855,7 @@ void App::ProcessDialogueState() {
     auto npcParty               = m_ActiveNPC->GetParty();
 
     std::string rewardItem;
-    ItemCategory itemType;
+    ItemCategory itemType = ItemCategory::GENERAL;
     int rewardQty = 0;
     int rewardMoney = 0;
     if (action == NPCAction::BATTLE) {
@@ -952,7 +953,7 @@ void App::ProcessDialogueState() {
             if (iss >> mapFile >> wx >> wy) {
                 std::string fullPath = MAP_DIR + mapFile;
                 m_Map->LoadLevel(fullPath);
-                m_Map->LoadConnections(RESOURCE_DIR "/maps/connections.txt");
+                m_Map->LoadConnections(ResourcePath("/maps/connections.txt"));
                 m_Character->SetGridPosition(wx, wy);
                 m_Map->WarpTo(wx, wy);
             }
