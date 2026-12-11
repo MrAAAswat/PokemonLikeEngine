@@ -86,4 +86,5 @@ set(TEST_FILES
     DataConsistencyTest.cpp
     ResourcePathsTest.cpp
     BattleEventTest.cpp
+    StatStageTest.cpp
 )

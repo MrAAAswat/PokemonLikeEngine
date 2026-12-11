@@ -51,6 +51,7 @@ public:
     // until the party is checked by BattleUI).
     void SetPlayerPokemon(std::shared_ptr<Pokemon> newPokemon) {
         m_PlayerPokemon = newPokemon;
+        if (m_PlayerPokemon) m_PlayerPokemon->ResetStatStages();
         if (m_State == BattleState::BATTLE_LOST && m_PlayerPokemon && !m_PlayerPokemon->IsFainted())
             m_State = BattleState::SELECTING_ACTION;
     }
@@ -74,6 +75,11 @@ public:
     int ChooseEnemyMove() const;
     // power x STAB x type effectiveness x accuracy x (attack / defense).
     // 0 for status moves and moves without base power.
+    // Multiplier for a stage of Attack/Defense/Sp. Atk/Sp. Def/Speed: (2+s)/2 or 2/(2-s).
+    static float StatStageMultiplier(int stage);
+    // Hit-chance multiplier for accuracy minus evasion stages: (3+s)/3 or 3/(3-s).
+    static float AccuracyStageMultiplier(int stage);
+
     static float ExpectedDamageScore(const Pokemon& attacker, const Pokemon& defender,
                                      const std::string& moveName);
 
@@ -129,6 +135,10 @@ private:
     bool CanAct(Pokemon& pokemon, TurnResult& result);
     // Returns the message for the status being applied, or "" if nothing happened.
     std::string TryInflictStatus(Pokemon& target, const MoveData& move, bool isStatusMove);
+    // Applies the move's stat stage changes to `target` and adds their messages.
+    // Returns false if no stage changed.
+    static bool ApplyStatChanges(Pokemon& target, const MoveData& move, bool isStatusMove,
+                                 TurnResult& result);
     // Poison and burn damage at the end of the turn.
     void ApplyEndOfTurn(TurnResult& result);
     void HandleFaint(bool playerSide, TurnResult& result);

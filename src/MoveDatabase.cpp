@@ -83,6 +83,19 @@ void MoveDatabase::Init() {
             move.effect       = ParseStatus(data.value("effect", "NONE"));
             move.effectChance = data.value("effectChance", 0);
 
+            // "stats": {"ACCURACY": -1}, "statTarget": "SELF"|"TARGET", "statChance": 10
+            if (data.contains("stats")) {
+                for (auto& st : data["stats"].items()) {
+                    BattleStat stat;
+                    if (ParseBattleStat(st.key(), stat))
+                        move.statChanges.emplace_back(stat, st.value().get<int>());
+                    else
+                        LOG_ERROR("Move {}: unknown stat {}. Ignoring it.", moveName, st.key());
+                }
+                move.statsSelf  = data.value("statTarget", "TARGET") == "SELF";
+                move.statChance = data.value("statChance", 100);
+            }
+
             s_Moves[moveName] = move;
         }
 
@@ -97,8 +110,14 @@ const MoveData& MoveDatabase::GetMove(const std::string& moveName) {
     auto it = s_Moves.find(moveName);
     if (it == s_Moves.end()) {
         LOG_ERROR("Move '{}' not found!", moveName);
-        static MoveData empty = { "Unknown", PokemonType::NORMAL,
-                                   MoveCategory::STATUS, 0, 0, 0, "" };
+        static const MoveData empty = [] {
+            MoveData m;
+            m.name = "Unknown";
+            m.type = PokemonType::NORMAL;
+            m.category = MoveCategory::STATUS;
+            m.power = m.accuracy = m.maxPP = 0;
+            return m;
+        }();
         return empty;
     }
     return it->second;
@@ -106,4 +125,33 @@ const MoveData& MoveDatabase::GetMove(const std::string& moveName) {
 
 bool MoveDatabase::HasMove(const std::string& moveName) {
     return s_Moves.count(moveName) > 0;
+}
+
+bool ParseBattleStat(const std::string& name, BattleStat& out) {
+    static const std::pair<const char*, BattleStat> names[] = {
+        {"ATTACK", BattleStat::ATTACK},       {"DEFENSE", BattleStat::DEFENSE},
+        {"SP_ATTACK", BattleStat::SP_ATTACK}, {"SP_DEFENSE", BattleStat::SP_DEFENSE},
+        {"SPEED", BattleStat::SPEED},         {"ACCURACY", BattleStat::ACCURACY},
+        {"EVASION", BattleStat::EVASION},
+    };
+    for (const auto& n : names) {
+        if (name == n.first) {
+            out = n.second;
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string BattleStatName(BattleStat stat) {
+    switch (stat) {
+        case BattleStat::ATTACK:     return "Attack";
+        case BattleStat::DEFENSE:    return "Defense";
+        case BattleStat::SP_ATTACK:  return "Sp. Atk";
+        case BattleStat::SP_DEFENSE: return "Sp. Def";
+        case BattleStat::SPEED:      return "Speed";
+        case BattleStat::ACCURACY:   return "accuracy";
+        case BattleStat::EVASION:    return "evasiveness";
+    }
+    return "stat";
 }

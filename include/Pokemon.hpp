@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <array>
 
 // 1. Define all the possible Types!
 enum class PokemonType {
@@ -18,6 +19,10 @@ enum class StatusCondition {
     SLEEP,
     FREEZE
 };
+
+// Stats that moves can raise or lower during a battle (stages -6..+6).
+enum class BattleStat { ATTACK, DEFENSE, SP_ATTACK, SP_DEFENSE, SPEED, ACCURACY, EVASION };
+constexpr int BATTLE_STAT_COUNT = 7;
 
 // Species base stats. Actual stats are derived from these and the level.
 struct BaseStats {
@@ -68,6 +73,13 @@ public:
     void SetCurrentHP(int hp) { m_CurrentHP = std::clamp(hp, 0, m_MaxHP); }
     void SetCurrentExp(int exp) { m_CurrentExp = std::clamp(exp, 0, std::max(0, m_ExpToNextLevel - 1)); }
     int GetCatchRate() const { return m_BaseCatchRate; }
+
+    // --- Battle stat stages (not saved; reset when a Pokemon enters battle) ---
+    static constexpr int MAX_STAT_STAGE = 6;
+    int GetStatStage(BattleStat stat) const { return m_StatStages[static_cast<int>(stat)]; }
+    // Adds `delta` stages, clamped to -6..+6. Returns how many stages actually changed.
+    int ChangeStatStage(BattleStat stat, int delta);
+    void ResetStatStages() { m_StatStages.fill(0); }
 
     // --- Level-based stats ---
     // Sets the species base stats and recalculates the actual stats from them.
@@ -126,6 +138,7 @@ public:
     void ClearMoves();
 
 private:
+    std::array<int, BATTLE_STAT_COUNT> m_StatStages{};
     std::string m_Name;
     int m_Level;
 

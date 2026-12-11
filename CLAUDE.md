@@ -31,7 +31,7 @@ ctest --test-dir build/tests --output-on-failure
 ```
 
 1. The build must succeed with no new warnings.
-2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: resource/user-folder paths, type chart, damage, enemy AI, turn order, escaping, PP/Struggle, battle event order, stat formula, EXP/evolution, save round-trip and corrupt saves, a 2,000-battle soak test, and **data consistency** (every learnset move exists, every species knows a move by Lv 5, every `evolvesTo`/encounter/trainer species exists, `types.json` covers all 18 types). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`.
+2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: resource/user-folder paths, type chart, damage, enemy AI, turn order, escaping, PP/Struggle, stat stages, battle event order, stat formula, EXP/evolution, save round-trip and corrupt saves, a 2,000-battle soak test, and **data consistency** (every learnset move exists, every species knows a move by Lv 5, every `evolvesTo`/encounter/trainer species exists, `types.json` covers all 18 types). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`.
 3. GitHub Actions (`.github/workflows/ci.yml`) runs the same build and tests on Ubuntu 24.04 for every push and pull request, and checks the `cmake --install` layout. A `v*` tag builds Release and attaches the Linux zip to a GitHub release. Run the tests locally first anyway.
 4. UI, maps and animation can only be checked by running the game. Say so in your summary if you couldn't.
 
@@ -72,7 +72,7 @@ Resources/
 
 ### Battle
 
-- `BattleManager` — pure rules: damage, turn order (speed ties are a coin flip), PP/Struggle, status conditions, catching, escaping (`TryEscape`: main-series formula, a failed attempt costs the turn), EXP, level-up moves, evolution. States: `SELECTING_ACTION`, `SELECTING_MOVE`, `EXECUTING_PLAYER_TURN`, `EXECUTING_ENEMY_TURN`, `SHOWING_MESSAGE`, `BATTLE_WON`, `BATTLE_LOST`, `CATCHING`, `BATTLE_ESCAPED`. Enemy move choice is `ChooseEnemyMove()`: wild Pokémon pick at random; trainers pick the highest `ExpectedDamageScore` (power × STAB × effectiveness × accuracy × attack/defense), random among ties, random if nothing does damage.
+- `BattleManager` — pure rules: damage, turn order (speed ties are a coin flip), PP/Struggle, status conditions, stat stages (−6..+6 on Attack, Defense, Sp. Atk, Sp. Def, Speed, accuracy, evasion; stored on `Pokemon`, not saved, reset when a Pokémon enters battle or switches in; main-series multipliers), catching, escaping (`TryEscape`: main-series formula, a failed attempt costs the turn), EXP, level-up moves, evolution. States: `SELECTING_ACTION`, `SELECTING_MOVE`, `EXECUTING_PLAYER_TURN`, `EXECUTING_ENEMY_TURN`, `SHOWING_MESSAGE`, `BATTLE_WON`, `BATTLE_LOST`, `CATCHING`, `BATTLE_ESCAPED`. Enemy move choice is `ChooseEnemyMove()`: wild Pokémon pick at random; trainers pick the highest `ExpectedDamageScore` (power × STAB × effectiveness × accuracy × attack/defense), random among ties, random if nothing does damage.
 - `TypeChart` — type effectiveness loaded from `Resources/data/types.json` (18 types; pairs not listed are 1×).
 - `BattleUI` (~1,430 lines) — rendering and menus; `BattleAnimator` / `BattleAnimation` / `PokeballAnimator` — animations.
 - **Manager → UI communication is typed events** (`include/BattleEvent.hpp`): `Message` (one line of text), `PlayAnimation{key, playerSide}`, `HpChanged{playerSide, hp}`, `LevelUp`, `RefreshPlayer`, `LearnMove{move, partyIndex}`. `TurnResult::events` holds a turn's events in order (`Say()` / `Add()` to build, `Text()` joins the messages for tests and logs); `UseItem`/`SwitchPlayerPokemon` leave theirs for `TakePendingEvents()`; `LevelUpEvents()` is shared by battle and field level-ups. `BattleUI` keeps a `std::deque<BattleEvent>` and plays them in its `WAITING_TEXT` state (`QueueMessage` / `QueueEvents` add to it). A new kind of event needs a case in that switch. App's field dialogue still uses two string tags of its own, `[LEARN_MOVE]idx|move` and `[EVOLVE]idx` (`App::ShowDialogueLine`).
@@ -106,7 +106,7 @@ Resources/
 | To add | Edit |
 | --- | --- |
 | A species | `Resources/data/pokemon.json` (base stats, types, `catchRate`, `baseExp`, `moves` learnset, optional `evolvesTo`/`evolveLevel`) + sprites in `Resources/Pokemon/` |
-| A move | `Resources/data/moves.json` (`type`, `category`, `power`, `accuracy`, `pp`, `animation_key`, optional `effect`/`effectChance`, optional `note` for unimplemented mechanics) + animation in `battle_anim.json` / `TEST.json` |
+| A move | `Resources/data/moves.json` (`type`, `category`, `power`, `accuracy`, `pp`, `animation_key`, optional `effect`/`effectChance`, optional `stats` (`{"ATTACK": -1}`) with `statTarget` (`TARGET`/`SELF`) and `statChance` (default 100), optional `note` for unimplemented mechanics; a status move with no effect says "But nothing happened!") + animation in `battle_anim.json` / `TEST.json` |
 | A type matchup | `Resources/data/types.json` |
 | An item | `Resources/data/items.json`; new effect types need `ItemHelper` |
 | An NPC / trainer | `npcs.json` (+ a `GameConfig::NPC_*` constant), place its ID in a `_props.csv`; trainer parties in `trainers.json` |
@@ -129,11 +129,11 @@ Every name used across files (moves in learnsets, species in encounters/trainers
 
 ## 6. Current state and backlog
 
-Verified on Windows (MinGW) with `ctest`: 55 tests pass. Working: runtime resource and user-folder paths, save migration, stat scaling, saves (level, EXP, PP, status, held item, PC box), corrupt-save handling, status conditions, PP/Struggle, move learning/replacement, evolution (55 species), catching, switching in after a faint, full type chart, trainer AI, escape odds.
+Verified on Windows (MinGW) with `ctest`: 66 tests pass. Working: runtime resource and user-folder paths, save migration, stat scaling, saves (level, EXP, PP, status, held item, PC box), corrupt-save handling, status conditions, PP/Struggle, move learning/replacement, evolution (55 species), catching, switching in after a faint, full type chart, trainer AI, escape odds, stat stages (26 status moves such as Growl, Smokescreen and Swords Dance, plus side effects of 9 damaging moves such as Psychic, Bubble and Close Combat).
 
 ### Gameplay gaps (highest priority first)
 
-1. **Move mechanics the engine doesn't implement.** Moves are in `moves.json` but behave as plain hits or do nothing: multi-hit (Double Kick, Fury Swipes, … hit once), fixed/variable damage (Seismic Toss, Night Shade, Super Fang, Dragon Rage, Counter, Endeavor, Flail: 0 damage), one-hit KOs (0 damage), stat stages (Growl, Swords Dance, …: no effect), confusion, flinch, recoil, draining, healing, Transform. New entries carry a `note`. Fixed damage and stat stages would make the most moves work.
+1. **Move mechanics the engine doesn't implement.** Moves are in `moves.json` but behave as plain hits or do nothing: multi-hit (Double Kick, Fury Swipes, … hit once), fixed/variable damage (Seismic Toss, Night Shade, Super Fang, Dragon Rage, Counter, Endeavor, Flail: 0 damage), one-hit KOs (0 damage), confusion, flinch, recoil, draining, healing (Recover, Rest, …), screens, Haze, Focus Energy, Transform. Each carries a `note`. Fixed damage and healing would make the most moves work next. The trainer AI ignores status and stat moves unless nothing does damage.
 2. Abra, Cubone, Marowak, Magikarp, Ditto and Togepi know no damaging move at Lv 5 (Ditto's Transform does nothing yet).
 3. Stone and trade evolutions (Pikachu, Eevee, Kadabra, …) don't exist; only level-up evolution is supported.
 4. Old saves where a Pokémon knew "Sword Dance" drop that move on load (renamed to "Swords Dance").

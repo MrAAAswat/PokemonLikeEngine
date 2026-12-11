@@ -91,6 +91,34 @@ TEST_F(DataConsistencyTest, MovesAreWellFormed) {
     }
 }
 
+TEST_F(DataConsistencyTest, StatChangesAreWellFormed) {
+    const std::set<std::string> stats = {"ATTACK",  "DEFENSE",  "SP_ATTACK", "SP_DEFENSE",
+                                         "SPEED",   "ACCURACY", "EVASION"};
+    for (const auto& [name, m] : s_Moves.items()) {
+        if (!m.contains("stats")) continue;
+        EXPECT_FALSE(m["stats"].empty()) << name;
+        for (const auto& [stat, stages] : m["stats"].items()) {
+            EXPECT_TRUE(stats.count(stat)) << name << ": " << stat;
+            const int n = stages.get<int>();
+            EXPECT_TRUE(n != 0 && n >= -6 && n <= 6) << name << ": " << stat;
+        }
+        const std::string target = m.value("statTarget", "TARGET");
+        EXPECT_TRUE(target == "TARGET" || target == "SELF") << name;
+        const int chance = m.value("statChance", 100);
+        EXPECT_TRUE(chance > 0 && chance <= 100) << name;
+    }
+}
+
+// A status move with no status, no stat change and no note would silently do
+// nothing in battle ("But nothing happened!"); say why in its note.
+TEST_F(DataConsistencyTest, StatusMovesDoSomethingOrSayWhyNot) {
+    for (const auto& [name, m] : s_Moves.items()) {
+        if (m.value("category", "") != "STATUS" || name == "Splash") continue;
+        const bool hasEffect = m.value("effect", "NONE") != "NONE" || m.contains("stats");
+        EXPECT_TRUE(hasEffect || m.contains("note")) << name;
+    }
+}
+
 TEST_F(DataConsistencyTest, EncounterSpeciesExist) {
     json enc = LoadJson("data/encounters.json");
     for (const auto& [map, list] : enc["encounters"].items())

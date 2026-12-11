@@ -17,6 +17,21 @@ BattleManager::BattleManager(std::shared_ptr<Pokemon> playerPokemon,
       m_PlayerPokemon(playerPokemon),
       m_EnemyPokemon(enemyPokemon),
       m_State(BattleState::SELECTING_ACTION) {
+    if (m_PlayerPokemon) m_PlayerPokemon->ResetStatStages();
+    if (m_EnemyPokemon) m_EnemyPokemon->ResetStatStages();
+}
+
+float BattleManager::StatStageMultiplier(int stage) {
+    return stage >= 0 ? (2.0f + stage) / 2.0f : 2.0f / (2.0f - stage);
+}
+
+float BattleManager::AccuracyStageMultiplier(int stage) {
+    return stage >= 0 ? (3.0f + stage) / 3.0f : 3.0f / (3.0f - stage);
+}
+
+// A battle stat after its stage: Attack, Defense, Sp. Atk, Sp. Def or Speed.
+static float StagedStat(const Pokemon& p, BattleStat stat, int value) {
+    return value * BattleManager::StatStageMultiplier(p.GetStatStage(stat));
 }
 
 // ==========================================
@@ -48,19 +63,18 @@ int BattleManager::CalculateDamage(Pokemon* attacker, Pokemon* defender,
     if (move.category == MoveCategory::STATUS) return 0;
     if (move.power <= 0) return 0;
 
-    // 1. Pick correct attack/defense stats based on move category
-    int atk = (move.category == MoveCategory::PHYSICAL)
-              ? attacker->GetAttack()
-              : attacker->GetSpecialAttack();
-
-    int def = (move.category == MoveCategory::PHYSICAL)
-              ? defender->GetDefense()
-              : defender->GetSpecialDefense();
-    def = std::max(1, def);
+    // 1. Pick correct attack/defense stats based on move category, with stat stages
+    const bool physical = move.category == MoveCategory::PHYSICAL;
+    const float atk = physical
+        ? StagedStat(*attacker, BattleStat::ATTACK, attacker->GetAttack())
+        : StagedStat(*attacker, BattleStat::SP_ATTACK, attacker->GetSpecialAttack());
+    const float def = std::max(1.0f, physical
+        ? StagedStat(*defender, BattleStat::DEFENSE, defender->GetDefense())
+        : StagedStat(*defender, BattleStat::SP_DEFENSE, defender->GetSpecialDefense()));
 
     // 2. Gen 1 damage formula
     float base = ((2.0f * attacker->GetLevel() / 5.0f) + 2.0f)
-                 * move.power * ((float)atk / (float)def)
+                 * move.power * (atk / def)
                  / 50.0f + 2.0f;
 
     // 3. STAB (Same Type Attack Bonus) — 1.5x if move type matches attacker type.
@@ -91,9 +105,13 @@ int BattleManager::CalculateDamage(Pokemon* attacker, Pokemon* defender,
 // ==========================================
 // ACCURACY CHECK
 // ==========================================
-static bool AccuracyCheck(int moveAccuracy) {
+static bool AccuracyCheck(int moveAccuracy, const Pokemon& attacker, const Pokemon& defender) {
     if (moveAccuracy <= 0) return true;   // 0 = never misses (Swift, self-targeting moves)
-    return (rand() % 100) < moveAccuracy;
+    const int stage = std::clamp(attacker.GetStatStage(BattleStat::ACCURACY) -
+                                     defender.GetStatStage(BattleStat::EVASION),
+                                 -Pokemon::MAX_STAT_STAGE, Pokemon::MAX_STAT_STAGE);
+    const float chance = moveAccuracy * BattleManager::AccuracyStageMultiplier(stage);
+    return (rand() % 100) < chance;
 }
 
 // ==========================================
@@ -143,7 +161,7 @@ BattleManager::TurnResult BattleManager::SelectAction(Action action) {
 // SPEED & STATE
 // ==========================================
 int BattleManager::EffectiveSpeed(const Pokemon& pokemon) const {
-    int speed = pokemon.GetSpeed();
+    int speed = static_cast<int>(StagedStat(pokemon, BattleStat::SPEED, pokemon.GetSpeed()));
     if (pokemon.GetStatus() == StatusCondition::PARALYSIS) speed /= 2;
     return speed;
 }
@@ -245,6 +263,25 @@ bool BattleManager::CanAct(Pokemon& pokemon, TurnResult& result) {
         default:
             return true;
     }
+}
+
+bool BattleManager::ApplyStatChanges(Pokemon& target, const MoveData& move, bool isStatusMove,
+                                     TurnResult& result) {
+    bool changed = false;
+    for (const auto& [stat, delta] : move.statChanges) {
+        const int applied = target.ChangeStatStage(stat, delta);
+        const std::string who = target.GetName() + "'s " + BattleStatName(stat);
+        if (applied > 0) {
+            result.Say(who + (applied >= 3 ? " rose drastically!" : applied == 2 ? " rose sharply!" : " rose!"));
+        } else if (applied < 0) {
+            result.Say(who + (applied <= -3 ? " severely fell!" : applied == -2 ? " harshly fell!" : " fell!"));
+        } else if (isStatusMove) {
+            // Only a move used for its stat change says it can't go further.
+            result.Say(who + (delta > 0 ? " won't go any higher!" : " won't go any lower!"));
+        }
+        changed = changed || applied != 0;
+    }
+    return changed;
 }
 
 std::string BattleManager::TryInflictStatus(Pokemon& target, const MoveData& move, bool isStatusMove) {
@@ -374,7 +411,7 @@ BattleManager::TurnResult BattleManager::ExecuteMove(bool attackerIsPlayer, int 
     result.Say(attacker.GetName() + " used " + moveName + "!");
 
     // 3. Accuracy Check
-    if (!AccuracyCheck(move.accuracy)) {
+    if (!AccuracyCheck(move.accuracy, attacker, defender)) {
         result.Say(attacker.GetName() + "'s attack missed!");
         return result;
     }
@@ -384,10 +421,18 @@ BattleManager::TurnResult BattleManager::ExecuteMove(bool attackerIsPlayer, int 
 
     // 5. Status moves: apply their effect and stop
     if (move.category == MoveCategory::STATUS) {
+        bool hasEffect = false;
         if (move.effect != StatusCondition::NONE) {
+            hasEffect = true;
             std::string statusMsg = TryInflictStatus(defender, move, true);
             if (!statusMsg.empty()) result.Say(statusMsg);
         }
+        if (!move.statChanges.empty()) {
+            hasEffect = true;
+            ApplyStatChanges(move.statsSelf ? attacker : defender, move, true, result);
+        }
+        // Moves whose mechanic isn't implemented yet (see their "note" in moves.json)
+        if (!hasEffect) result.Say("But nothing happened!");
         return result;
     }
 
@@ -411,14 +456,20 @@ BattleManager::TurnResult BattleManager::ExecuteMove(bool attackerIsPlayer, int 
         }
     }
 
-    // 9. Struggle recoil: a quarter of the user's max HP
+    // 9. Stat changes from a damaging move (Psychic, Bubble, Close Combat, ...)
+    if (!move.statChanges.empty() && damage > 0 && Chance(move.statChance)) {
+        Pokemon& target = move.statsSelf ? attacker : defender;
+        if (!target.IsFainted()) ApplyStatChanges(target, move, false, result);
+    }
+
+    // 10. Struggle recoil: a quarter of the user's max HP
     if (struggle && damage > 0) {
         attacker.TakeDamage(std::max(1, attacker.GetMaxHP() / 4));
         result.Say(attacker.GetName() + " is damaged by recoil!");
         result.Add(BattleEvent::Hp(attackerIsPlayer, attacker.GetCurrentHP()));
     }
 
-    // 10. Faint Check
+    // 11. Faint Check
     if (defender.IsFainted()) HandleFaint(!attackerIsPlayer, result);
     if (attacker.IsFainted()) HandleFaint(attackerIsPlayer, result);
 
@@ -435,9 +486,12 @@ float BattleManager::ExpectedDamageScore(const Pokemon& attacker, const Pokemon&
     if (move.category == MoveCategory::STATUS || move.power <= 0) return 0.0f;
 
     const bool physical = move.category == MoveCategory::PHYSICAL;
-    const float atk = static_cast<float>(physical ? attacker.GetAttack() : attacker.GetSpecialAttack());
-    const float def = static_cast<float>(std::max(1, physical ? defender.GetDefense()
-                                                              : defender.GetSpecialDefense()));
+    const float atk = physical
+        ? StagedStat(attacker, BattleStat::ATTACK, attacker.GetAttack())
+        : StagedStat(attacker, BattleStat::SP_ATTACK, attacker.GetSpecialAttack());
+    const float def = std::max(1.0f, physical
+        ? StagedStat(defender, BattleStat::DEFENSE, defender.GetDefense())
+        : StagedStat(defender, BattleStat::SP_DEFENSE, defender.GetSpecialDefense()));
     const float stab = HasType(attacker, move.type) ? 1.5f : 1.0f;
     const float accuracy = move.accuracy <= 0 ? 1.0f : move.accuracy / 100.0f;
 
@@ -659,6 +713,7 @@ void BattleManager::SwitchPlayerPokemon(int partyIndex, std::shared_ptr<Characte
 
     // Perform switch
     m_PlayerPokemon = newPokemon;
+    m_PlayerPokemon->ResetStatStages();
 
     m_PendingEvents.push_back(BattleEvent::Message("Go! " + m_PlayerPokemon->GetName() + "!"));
     m_PendingEvents.push_back(BattleEvent::Hp(true, m_PlayerPokemon->GetCurrentHP()));
