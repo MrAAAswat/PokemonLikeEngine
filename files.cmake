@@ -29,6 +29,7 @@ set(SRC_FILES
     PCMenu.cpp
     GameSettings.cpp
     SettingsMenu.cpp
+    BattleEvent.cpp
     ResourcePaths.cpp
     TypeChart.cpp
 
@@ -70,6 +71,7 @@ set(INCLUDE_FILES
     PCMenu.hpp
     GameSettings.hpp
     SettingsMenu.hpp
+    BattleEvent.hpp
     ResourcePaths.hpp
     TypeChart.hpp
 )
@@ -83,4 +85,5 @@ set(TEST_FILES
     SaveSystemTest.cpp
     DataConsistencyTest.cpp
     ResourcePathsTest.cpp
+    BattleEventTest.cpp
 )

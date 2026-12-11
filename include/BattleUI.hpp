@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <vector>
+#include <deque>
 #include <queue>
 #include <sstream>
 
@@ -107,6 +108,10 @@ private:
     void RefreshPanels();                // names, status badges and levels
     void RefreshPlayerSprite();
     void PushFront(const std::string& line);
+    // Adds text to the end of the queue, one Message event per line.
+    void QueueMessage(const std::string& text);
+    // Adds events to the end of the queue (messages split per line).
+    void QueueEvents(const BattleEvents& events);
     bool QueueEvolutions();              // true if any party Pokemon evolves
     void UpdateLearnMove();
     void FinishLearnMove(int slot);      // slot < 0: don't learn the move
@@ -211,7 +216,7 @@ private:
 
 
     // ── Dialogue queue ────────────────────────────────────────────────────
-    std::queue<std::string>     m_DialogueQueue;
+    std::deque<BattleEvent>     m_DialogueQueue;   // what is still to show, in order
     BattleManager::TurnResult   m_LastResult;
 
     // ── Animation system ──────────────────────────────────────────────────

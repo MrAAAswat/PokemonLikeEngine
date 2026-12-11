@@ -34,8 +34,8 @@ TEST_F(BattleTest, NormalMoveDoesNotAffectGhost) {
     auto result = battle.SelectMove(0);
     EXPECT_EQ(enemy->GetCurrentHP(), hpBefore);
     // Unless Rattata missed, the immunity message is shown.
-    if (result.message.find("missed") == std::string::npos) {
-        EXPECT_NE(result.message.find("doesn't affect"), std::string::npos) << result.message;
+    if (result.Text().find("missed") == std::string::npos) {
+        EXPECT_NE(result.Text().find("doesn't affect"), std::string::npos) << result.Text();
     }
 }
 
@@ -122,7 +122,7 @@ TEST_F(BattleTest, FasterPokemonMovesFirst) {
     auto enemy  = Dummy("Fast", 90, {"Growl"});
     BattleManager battle(player, enemy, true);
     auto result = battle.SelectMove(0);
-    EXPECT_EQ(result.message.rfind("Fast used", 0), 0u) << result.message;
+    EXPECT_EQ(result.Text().rfind("Fast used", 0), 0u) << result.Text();
 }
 
 TEST_F(BattleTest, SpeedTiesAreACoinFlip) {
@@ -133,7 +133,7 @@ TEST_F(BattleTest, SpeedTiesAreACoinFlip) {
         auto enemy  = Dummy("Right", 50, {"Growl"});
         BattleManager battle(player, enemy, true);
         auto result = battle.SelectMove(0);
-        if (result.message.rfind("Left used", 0) == 0) ++playerFirst;
+        if (result.Text().rfind("Left used", 0) == 0) ++playerFirst;
     }
     EXPECT_GT(playerFirst, trials / 4);
     EXPECT_LT(playerFirst, trials * 3 / 4);
@@ -147,7 +147,7 @@ TEST_F(BattleTest, CannotRunFromTrainer) {
     BattleManager battle(player, enemy, /*isWild=*/false);
     auto result = battle.TryEscape();
     EXPECT_EQ(battle.GetState(), BattleManager::BattleState::SELECTING_ACTION);
-    EXPECT_NE(result.message.find("can't run"), std::string::npos) << result.message;
+    EXPECT_NE(result.Text().find("can't run"), std::string::npos) << result.Text();
 }
 
 TEST_F(BattleTest, FasterPlayerAlwaysEscapes) {
@@ -173,8 +173,8 @@ TEST_F(BattleTest, FailedEscapeCostsTheTurnAndOddsGrow) {
             ++attempts;
             if (battle.GetState() != BattleManager::BattleState::BATTLE_ESCAPED) {
                 ++failures;
-                EXPECT_NE(result.message.find("Enemy used Growl"), std::string::npos)
-                    << result.message;
+                EXPECT_NE(result.Text().find("Enemy used Growl"), std::string::npos)
+                    << result.Text();
                 EXPECT_EQ(battle.GetState(), BattleManager::BattleState::SELECTING_ACTION);
             }
             ASSERT_LE(attempts, 9) << "odds exceed 255 by the 9th attempt";
@@ -191,7 +191,7 @@ TEST_F(BattleTest, StruggleWhenOutOfPP) {
     player->SetMovePP(0, 0);
     BattleManager battle(player, enemy, true);
     auto result = battle.SelectMove(0);
-    EXPECT_NE(result.message.find("used Struggle"), std::string::npos) << result.message;
+    EXPECT_NE(result.Text().find("used Struggle"), std::string::npos) << result.Text();
 }
 
 // ---- Soak test -------------------------------------------------------------
@@ -253,7 +253,7 @@ TEST_F(BattleTest, SendingOutNextPokemonAfterFaintResumesBattle) {
 
     // The new Pokemon can act.
     auto result = battle.SelectMove(0);
-    EXPECT_NE(result.message.find("Squirtle used Tackle"), std::string::npos) << result.message;
+    EXPECT_NE(result.Text().find("Squirtle used Tackle"), std::string::npos) << result.Text();
 }
 
 TEST_F(BattleTest, SwitchingToAFaintedPokemonDoesNotResumeBattle) {

@@ -1,18 +1,16 @@
 #pragma once
+#include "BattleEvent.hpp"
 #include "Pokemon.hpp"
 #include "Character.hpp"
 #include <memory>
 #include <string>
 #include <vector>
-#include <queue>
 
 struct MoveData;
 
-// Battle messages are plain text lines. Lines starting with '[' are tags for BattleUI:
-//   [ANIM:<key>:TARGET_ENEMY|TARGET_PLAYER]  play a move animation
-//   [SYNC_ENEMY]<hp> / [SYNC_PLAYER]<hp>     animate an HP bar to <hp>
-//   [LEVEL_UP]                               the player's Pokemon gained a level
-//   [LEARN_MOVE]<move>                       ask the player which move to forget
+// Battle rules. Everything a turn produces for the screen (text, animations,
+// HP bar changes, level-ups, move-learning prompts) is a list of BattleEvents,
+// played back in order by BattleUI.
 class BattleManager {
 public:
     enum class BattleState {
@@ -30,10 +28,15 @@ public:
     enum class Action { FIGHT, BAG, POKEMON, RUN };
 
     struct TurnResult {
-        std::string message;
+        BattleEvents events;
         bool playerFainted = false;
         bool enemyFainted = false;
         int expGained = 0;
+
+        void Say(const std::string& line) { events.push_back(BattleEvent::Message(line)); }
+        void Add(BattleEvent event) { events.push_back(std::move(event)); }
+        // All message lines, joined with '\n' (tests, logs).
+        std::string Text() const { return MessagesText(events); }
     };
 
     BattleManager(std::shared_ptr<Pokemon> playerPokemon,
@@ -96,17 +99,15 @@ public:
         return m_State == BattleState::BATTLE_WON;
     }
 
-    // Message queue for UI
-    std::queue<std::string> m_MessageQueue;
-    void ClearMessageQueue() {
-        while (!m_MessageQueue.empty()) m_MessageQueue.pop();
-    }
+    // Events from UseItem / SwitchPlayerPokemon, which don't return a TurnResult.
+    // Returns them and empties the list.
+    BattleEvents TakePendingEvents();
 
-    // Text for levels just reached by `pokemon` (battle or field): a [LEVEL_UP]
-    // tag and "grew to" line per level, moves learned, and a [LEARN_MOVE] tag
-    // when it already knows 4 moves. `partyIndex` (>= 0) names which party
+    // Events for levels just reached by `pokemon` (battle or field): per level a
+    // LevelUp event and a "grew to" line, then moves learned, and a LearnMove
+    // event when it already knows 4 moves. `partyIndex` (>= 0) names which party
     // member must choose; -1 means the active battler.
-    static std::string LevelUpMessages(Pokemon& pokemon, const std::vector<int>& levels, int partyIndex = -1);
+    static BattleEvents LevelUpEvents(Pokemon& pokemon, const std::vector<int>& levels, int partyIndex = -1);
 
     // Switch Pokémon
     void SwitchPlayerPokemon(int partyIndex, std::shared_ptr<Character> player);
@@ -119,12 +120,13 @@ private:
     std::shared_ptr<Pokemon> m_PlayerPokemon;
     std::shared_ptr<Pokemon> m_EnemyPokemon;
     BattleState m_State = BattleState::SELECTING_ACTION;
+    BattleEvents m_PendingEvents;
 
     // One move by one side. moveIndex < 0 means Struggle.
     TurnResult ExecuteMove(bool attackerIsPlayer, int moveIndex);
     TurnResult ExecuteEnemyAction();
-    // Sleep, freeze and paralysis checks. Appends lines to `msg`.
-    bool CanAct(Pokemon& pokemon, std::string& msg);
+    // Sleep, freeze and paralysis checks. Adds their messages to `result`.
+    bool CanAct(Pokemon& pokemon, TurnResult& result);
     // Returns the message for the status being applied, or "" if nothing happened.
     std::string TryInflictStatus(Pokemon& target, const MoveData& move, bool isStatusMove);
     // Poison and burn damage at the end of the turn.

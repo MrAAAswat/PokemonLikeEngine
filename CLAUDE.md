@@ -31,7 +31,7 @@ ctest --test-dir build/tests --output-on-failure
 ```
 
 1. The build must succeed with no new warnings.
-2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: resource/user-folder paths, type chart, damage, enemy AI, turn order, escaping, PP/Struggle, stat formula, EXP/evolution, save round-trip and corrupt saves, a 2,000-battle soak test, and **data consistency** (every learnset move exists, every species knows a move by Lv 5, every `evolvesTo`/encounter/trainer species exists, `types.json` covers all 18 types). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`.
+2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: resource/user-folder paths, type chart, damage, enemy AI, turn order, escaping, PP/Struggle, battle event order, stat formula, EXP/evolution, save round-trip and corrupt saves, a 2,000-battle soak test, and **data consistency** (every learnset move exists, every species knows a move by Lv 5, every `evolvesTo`/encounter/trainer species exists, `types.json` covers all 18 types). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`.
 3. GitHub Actions (`.github/workflows/ci.yml`) runs the same build and tests on Ubuntu 24.04 for every push and pull request, and checks the `cmake --install` layout. A `v*` tag builds Release and attaches the Linux zip to a GitHub release. Run the tests locally first anyway.
 4. UI, maps and animation can only be checked by running the game. Say so in your summary if you couldn't.
 
@@ -75,7 +75,7 @@ Resources/
 - `BattleManager` — pure rules: damage, turn order (speed ties are a coin flip), PP/Struggle, status conditions, catching, escaping (`TryEscape`: main-series formula, a failed attempt costs the turn), EXP, level-up moves, evolution. States: `SELECTING_ACTION`, `SELECTING_MOVE`, `EXECUTING_PLAYER_TURN`, `EXECUTING_ENEMY_TURN`, `SHOWING_MESSAGE`, `BATTLE_WON`, `BATTLE_LOST`, `CATCHING`, `BATTLE_ESCAPED`. Enemy move choice is `ChooseEnemyMove()`: wild Pokémon pick at random; trainers pick the highest `ExpectedDamageScore` (power × STAB × effectiveness × accuracy × attack/defense), random among ties, random if nothing does damage.
 - `TypeChart` — type effectiveness loaded from `Resources/data/types.json` (18 types; pairs not listed are 1×).
 - `BattleUI` (~1,430 lines) — rendering and menus; `BattleAnimator` / `BattleAnimation` / `PokeballAnimator` — animations.
-- **Manager → UI communication is a queue of strings with inline tags**: `[ANIM:…]`, `[SYNC_PLAYER]n`, `[SYNC_ENEMY]n`, `[LEVEL_UP]`, `[LEARN_MOVE]`, `[REFRESH_PLAYER]`, `[BAG_MENU]`. If you add a tag, handle it in `BattleUI` and list it here. Long-term plan is typed events (see §6).
+- **Manager → UI communication is typed events** (`include/BattleEvent.hpp`): `Message` (one line of text), `PlayAnimation{key, playerSide}`, `HpChanged{playerSide, hp}`, `LevelUp`, `RefreshPlayer`, `LearnMove{move, partyIndex}`. `TurnResult::events` holds a turn's events in order (`Say()` / `Add()` to build, `Text()` joins the messages for tests and logs); `UseItem`/`SwitchPlayerPokemon` leave theirs for `TakePendingEvents()`; `LevelUpEvents()` is shared by battle and field level-ups. `BattleUI` keeps a `std::deque<BattleEvent>` and plays them in its `WAITING_TEXT` state (`QueueMessage` / `QueueEvents` add to it). A new kind of event needs a case in that switch. App's field dialogue still uses two string tags of its own, `[LEARN_MOVE]idx|move` and `[EVOLVE]idx` (`App::ShowDialogueLine`).
 
 ### Paths
 
@@ -129,7 +129,7 @@ Every name used across files (moves in learnsets, species in encounters/trainers
 
 ## 6. Current state and backlog
 
-Verified on Windows (MinGW) with `ctest`: 49 tests pass. Working: runtime resource and user-folder paths, save migration, stat scaling, saves (level, EXP, PP, status, held item, PC box), corrupt-save handling, status conditions, PP/Struggle, move learning/replacement, evolution (55 species), catching, switching in after a faint, full type chart, trainer AI, escape odds.
+Verified on Windows (MinGW) with `ctest`: 55 tests pass. Working: runtime resource and user-folder paths, save migration, stat scaling, saves (level, EXP, PP, status, held item, PC box), corrupt-save handling, status conditions, PP/Struggle, move learning/replacement, evolution (55 species), catching, switching in after a faint, full type chart, trainer AI, escape odds.
 
 ### Gameplay gaps (highest priority first)
 
@@ -145,7 +145,6 @@ Verified on Windows (MinGW) with `ctest`: 49 tests pass. Working: runtime resour
 
 ### Structure (do incrementally, not as one big rewrite)
 
-- Replace the battle message tags with typed events (`Message`, `PlayAnimation`, `HpChanged`, `Fainted`, …) before adding more tags.
 - Split `App.cpp` into per-state scenes (overworld, dialogue, battle, menus); `ProcessDialogueState` first.
 - Split `BattleUI.cpp` by menu (fight / bag / party / messages).
 - Replace `NPC*` raw pointers held across map loads (e.g. `m_ActiveNPC`).

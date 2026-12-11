@@ -1262,12 +1262,14 @@ void App::UseFieldItem(int partyIndex) {
     std::vector<std::string> lines = { used.message };
 
     if (used.success && !used.levelsGained.empty()) {
-        // Same level-up text and move learning as in battle.
-        std::stringstream ss(BattleManager::LevelUpMessages(*target, used.levelsGained, partyIndex));
-        std::string line;
-        while (std::getline(ss, line, '\n')) {
-            if (line.empty() || line.rfind("[LEVEL_UP]", 0) == 0) continue;  // battle-only tag
-            lines.push_back(line);
+        // Same level-up text and move learning as in battle. App's dialogue
+        // still uses its own "[LEARN_MOVE]<idx>|<move>" line for the prompt.
+        for (const auto& e : BattleManager::LevelUpEvents(*target, used.levelsGained, partyIndex)) {
+            if (e.type == BattleEvent::Type::Message)
+                lines.push_back(e.text);
+            else if (e.type == BattleEvent::Type::LearnMove)
+                lines.push_back("[LEARN_MOVE]" + std::to_string(partyIndex) + "|" + e.text);
+            // LevelUp only refreshes battle panels: nothing to show here.
         }
         // Evolve after any new moves are settled, like after a battle.
         if (PokemonDatabase::GetEvolution(*target)) {
