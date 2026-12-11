@@ -4,6 +4,7 @@
 #include "GameConfig.hpp"
 #include "Prop.hpp"
 #include "SaveSystem.hpp"
+#include "TypeChart.hpp"
 #include "Util/Input.hpp"
 #include "Util/Keycode.hpp"
 #include "Util/Logger.hpp"
@@ -96,6 +97,7 @@ void App::End() {
 
 void App::InitSystems() {
     MoveDatabase::Init();
+    TypeChart::Init();
     PokemonDatabase::Init();
     TrainerDatabase::Init();
     ItemDatabase::Load(RESOURCE_DIR "/data/items.json");
@@ -176,6 +178,9 @@ void App::InitSystems() {
 
 // App.cpp — implementation
 void App::InitGameLoad(int slot) {
+    // Start from a clean slate; LoadGame fills these back in from the save.
+    GameFlags::Flags.clear();
+
     m_Map->LoadConnections(RESOURCE_DIR "/maps/connections.txt");
 
     // Build the save-file path for the selected slot.

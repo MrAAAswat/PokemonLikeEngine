@@ -1,5 +1,6 @@
 #include "BattleManager.hpp"
 #include "MoveDatabase.hpp"
+#include "TypeChart.hpp"
 #include "ItemHelper.hpp"
 #include "ItemDatabase.hpp"
 #include <sstream>
@@ -20,103 +21,10 @@ BattleManager::BattleManager(std::shared_ptr<Pokemon> playerPokemon,
 }
 
 // ==========================================
-// TYPE EFFECTIVENESS TABLE
-// ==========================================
-static float GetTypeEffectiveness(PokemonType attackType, PokemonType defenderType) {
-    // Returns 0 (immune), 0.5 (not very effective), 1 (normal), 2 (super effective)
-    // Only the non-1.0 matchups are listed — everything else defaults to 1.0
-
-    using T = PokemonType;
-
-    static const std::unordered_map<PokemonType,
-        std::unordered_map<PokemonType, float>> chart = {
-        { T::FIRE, {
-            { T::GRASS, 2.0f }, { T::ICE, 2.0f }, { T::BUG, 2.0f },
-            { T::FIRE, 0.5f },  { T::WATER, 0.5f }, { T::ROCK, 0.5f },
-            { T::DRAGON, 0.5f }
-        }},
-        { T::WATER, {
-            { T::FIRE, 2.0f }, { T::GROUND, 2.0f }, { T::ROCK, 2.0f },
-            { T::WATER, 0.5f }, { T::GRASS, 0.5f }, { T::DRAGON, 0.5f }
-        }},
-        { T::GRASS, {
-            { T::WATER, 2.0f }, { T::GROUND, 2.0f }, { T::ROCK, 2.0f },
-            { T::FIRE, 0.5f }, { T::GRASS, 0.5f }, { T::POISON, 0.5f },
-            { T::FLYING, 0.5f }, { T::BUG, 0.5f }, { T::DRAGON, 0.5f }
-        }},
-        { T::ELECTRIC, {
-            { T::WATER, 2.0f }, { T::FLYING, 2.0f },
-            { T::ELECTRIC, 0.5f }, { T::GRASS, 0.5f }, { T::DRAGON, 0.5f },
-            { T::GROUND, 0.0f }
-        }},
-        { T::ICE, {
-            { T::GRASS, 2.0f }, { T::GROUND, 2.0f },
-            { T::FLYING, 2.0f }, { T::DRAGON, 2.0f },
-            { T::FIRE, 0.5f }, { T::WATER, 0.5f }, { T::ICE, 0.5f }
-        }},
-        { T::FIGHTING, {
-            { T::NORMAL, 2.0f }, { T::ICE, 2.0f }, { T::ROCK, 2.0f },
-            { T::POISON, 0.5f }, { T::BUG, 0.5f }, { T::FLYING, 0.5f },
-            { T::PSYCHIC, 0.5f },
-            { T::GHOST, 0.0f }
-        }},
-        { T::POISON, {
-            { T::GRASS, 2.0f }, { T::BUG, 2.0f },
-            { T::POISON, 0.5f }, { T::GROUND, 0.5f },
-            { T::ROCK, 0.5f }, { T::GHOST, 0.5f }
-        }},
-        { T::GROUND, {
-            { T::FIRE, 2.0f }, { T::ELECTRIC, 2.0f }, { T::POISON, 2.0f },
-            { T::ROCK, 2.0f },
-            { T::GRASS, 0.5f }, { T::BUG, 0.5f },
-            { T::FLYING, 0.0f }
-        }},
-        { T::FLYING, {
-            { T::GRASS, 2.0f }, { T::FIGHTING, 2.0f }, { T::BUG, 2.0f },
-            { T::ELECTRIC, 0.5f }, { T::ROCK, 0.5f }
-        }},
-        { T::PSYCHIC, {
-            { T::FIGHTING, 2.0f }, { T::POISON, 2.0f },
-            { T::PSYCHIC, 0.5f },
-            { T::GHOST, 0.0f }
-        }},
-        { T::BUG, {
-            { T::GRASS, 2.0f }, { T::POISON, 2.0f }, { T::PSYCHIC, 2.0f },
-            { T::FIRE, 0.5f }, { T::FIGHTING, 0.5f }, { T::FLYING, 0.5f }
-        }},
-        { T::ROCK, {
-            { T::FIRE, 2.0f }, { T::ICE, 2.0f },
-            { T::FLYING, 2.0f }, { T::BUG, 2.0f },
-            { T::FIGHTING, 0.5f }, { T::GROUND, 0.5f }
-        }},
-        { T::GHOST, {
-            { T::GHOST, 2.0f },
-            { T::PSYCHIC, 0.0f },
-            { T::NORMAL, 0.0f }
-        }},
-        { T::DRAGON, {
-            { T::DRAGON, 2.0f }
-        }}
-    };
-
-    auto outer = chart.find(attackType);
-    if (outer == chart.end()) return 1.0f;
-
-    auto inner = outer->second.find(defenderType);
-    if (inner == outer->second.end()) return 1.0f;
-
-    return inner->second;
-}
-
-// ==========================================
 // HELPERS
 // ==========================================
 static float TotalEffectiveness(PokemonType moveType, const Pokemon& defender) {
-    float e = GetTypeEffectiveness(moveType, defender.GetType1());
-    if (defender.GetType2() != PokemonType::NONE) {
-        e *= GetTypeEffectiveness(moveType, defender.GetType2());
-    }
-    return e;
+    return TypeChart::GetEffectiveness(moveType, defender);
 }
 
 static bool HasType(const Pokemon& p, PokemonType t) {
@@ -219,13 +127,7 @@ BattleManager::TurnResult BattleManager::SelectAction(Action action) {
             break;
 
         case Action::RUN:
-            if (m_IsWildBattle) {
-                // Simple run formula — always succeeds for now
-                m_State = BattleState::BATTLE_WON;
-                result.message = "Got away safely!";
-            } else {
-                result.message = "Can't escape from a trainer battle!";
-            }
+            result = TryEscape();
             break;
 
         case Action::BAG:
@@ -292,7 +194,11 @@ BattleManager::TurnResult BattleManager::SelectMove(int moveIndex) {
     }
 
     // --- SPEED CHECK: faster Pokemon attacks first ---
-    bool playerGoesFirst = EffectiveSpeed(*m_PlayerPokemon) >= EffectiveSpeed(*m_EnemyPokemon);
+    // Speed ties are a coin flip.
+    const int playerSpeed = EffectiveSpeed(*m_PlayerPokemon);
+    const int enemySpeed  = EffectiveSpeed(*m_EnemyPokemon);
+    bool playerGoesFirst = playerSpeed > enemySpeed ||
+                           (playerSpeed == enemySpeed && Chance(50));
 
     if (playerGoesFirst) {
         Append(result, ExecuteMove(true, moveIndex));
@@ -538,14 +444,80 @@ BattleManager::TurnResult BattleManager::ExecuteMove(bool attackerIsPlayer, int 
 // ==========================================
 // ENEMY TURN
 // ==========================================
+float BattleManager::ExpectedDamageScore(const Pokemon& attacker, const Pokemon& defender,
+                                         const std::string& moveName) {
+    if (!MoveDatabase::HasMove(moveName)) return 0.0f;
+    const MoveData& move = MoveDatabase::GetMove(moveName);
+    if (move.category == MoveCategory::STATUS || move.power <= 0) return 0.0f;
+
+    const bool physical = move.category == MoveCategory::PHYSICAL;
+    const float atk = static_cast<float>(physical ? attacker.GetAttack() : attacker.GetSpecialAttack());
+    const float def = static_cast<float>(std::max(1, physical ? defender.GetDefense()
+                                                              : defender.GetSpecialDefense()));
+    const float stab = HasType(attacker, move.type) ? 1.5f : 1.0f;
+    const float accuracy = move.accuracy <= 0 ? 1.0f : move.accuracy / 100.0f;
+
+    return move.power * stab * TotalEffectiveness(move.type, defender) * accuracy * (atk / def);
+}
+
 int BattleManager::ChooseEnemyMove() const {
-    // Random choice among moves with PP left; Struggle (-1) if there are none.
+    // Moves with PP left; Struggle (-1) if there are none.
+    const auto moves = m_EnemyPokemon->GetMoves();
     std::vector<int> usable;
-    for (int i = 0; i < (int)m_EnemyPokemon->GetMoves().size(); ++i) {
+    for (int i = 0; i < (int)moves.size(); ++i) {
         if (m_EnemyPokemon->GetMovePP(i) > 0) usable.push_back(i);
     }
     if (usable.empty()) return -1;
-    return usable[rand() % usable.size()];
+
+    // Wild Pokemon pick at random.
+    if (m_IsWildBattle) return usable[rand() % usable.size()];
+
+    // Trainers pick the move with the highest expected damage, breaking ties
+    // at random. If nothing does damage (only status moves, or every move is
+    // resisted to 0x), fall back to a random usable move.
+    float bestScore = 0.0f;
+    std::vector<int> best;
+    for (int i : usable) {
+        float score = ExpectedDamageScore(*m_EnemyPokemon, *m_PlayerPokemon, moves[i]);
+        if (score > bestScore) {
+            bestScore = score;
+            best = {i};
+        } else if (score > 0.0f && score == bestScore) {
+            best.push_back(i);
+        }
+    }
+    if (best.empty()) return usable[rand() % usable.size()];
+    return best[rand() % best.size()];
+}
+
+// ==========================================
+// RUNNING AWAY
+// ==========================================
+BattleManager::TurnResult BattleManager::TryEscape() {
+    TurnResult result;
+    if (!m_IsWildBattle) {
+        result.message = "You can't run from a trainer battle!";
+        return result;
+    }
+
+    // Main-series formula (Gen III+): always escape if at least as fast,
+    // otherwise odds = playerSpeed * 128 / enemySpeed + 30 * attempts, out of 256.
+    ++m_EscapeAttempts;
+    const int playerSpeed = EffectiveSpeed(*m_PlayerPokemon);
+    const int enemySpeed  = std::max(1, EffectiveSpeed(*m_EnemyPokemon));
+    const int odds = playerSpeed * 128 / enemySpeed + 30 * m_EscapeAttempts;
+
+    if (playerSpeed >= enemySpeed || odds > 255 || rand() % 256 < odds) {
+        m_State = BattleState::BATTLE_ESCAPED;
+        result.message = "Got away safely!";
+        return result;
+    }
+
+    // A failed escape uses up the turn: the enemy attacks.
+    result.message = "Can't escape!";
+    Append(result, ExecuteEnemyAction());
+    UpdateStateFromResult(result);
+    return result;
 }
 
 BattleManager::TurnResult BattleManager::ExecuteEnemyAction() {

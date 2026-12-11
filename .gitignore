@@ -494,3 +494,11 @@ lib/
 
 # Doxygen generated files
 docs/html/
+
+# Game runtime files (written to the working directory)
+save_slot_*.json
+savegame.json
+/settings.json
+
+# Editor swap files
+*.swp

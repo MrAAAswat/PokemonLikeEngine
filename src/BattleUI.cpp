@@ -539,20 +539,14 @@ bool BattleUI::Update() {
             else if (m_CursorIndex == 3) {
                 while (!m_DialogueQueue.empty()) m_DialogueQueue.pop();
 
-                if (m_IsTrainerBattle) {
-                    m_DialogueQueue.push("You can't run from a trainer battle!");
-                } else {
-                    int escapeChance = std::clamp(
-                        50 + ((m_PlayerPokemon->GetLevel() - m_EnemyPokemon->GetLevel()) * 5),
-                        10, 95);
-                    if (rand() % 100 < escapeChance) {
-                        m_DialogueQueue.push("Got away safely!");
-                        m_EscapeSuccessful = true;
-                    } else {
-                        m_DialogueQueue.push("Failed to escape!");
-                        m_EscapeSuccessful = false;
-                    }
-                }
+                // BattleManager decides; a failed escape includes the enemy's move.
+                BattleManager::TurnResult result = m_BattleLogic->TryEscape();
+                std::stringstream ss(result.message);
+                std::string line;
+                while (std::getline(ss, line, '\n'))
+                    if (!line.empty()) m_DialogueQueue.push(line);
+                m_EscapeSuccessful = m_BattleLogic->GetState() ==
+                                     BattleManager::BattleState::BATTLE_ESCAPED;
                 m_UIState       = UIState::WAITING_TEXT;
                 m_TextWaitTimer = 15;
                 ProcessNextMessage();
@@ -982,7 +976,9 @@ else if (m_UIState == UIState::BAG_MENU) {
                 ProcessNextMessage();
 
             } else {
-                // X/ESC — cancel
+                // X/ESC — cancel. Not allowed while the active Pokemon has
+                // fainted: the player must send out another one.
+                if (m_PlayerPokemon->IsFainted() && !m_IsTargetingForItem) return true;
                 m_PokemonMenu->Hide();
                 if (m_IsTargetingForItem) {
                     m_IsTargetingForItem = false;

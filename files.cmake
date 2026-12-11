@@ -29,6 +29,7 @@ set(SRC_FILES
     PCMenu.cpp
     GameSettings.cpp
     SettingsMenu.cpp
+    TypeChart.cpp
 
 
 
@@ -68,7 +69,15 @@ set(INCLUDE_FILES
     PCMenu.hpp
     GameSettings.hpp
     SettingsMenu.hpp
+    TypeChart.hpp
 )
 
+# Test sources in tests/ (built into PokemonTests)
 set(TEST_FILES
+    TestHelpers.hpp
+    TypeChartTest.cpp
+    BattleTest.cpp
+    PokemonTest.cpp
+    SaveSystemTest.cpp
+    DataConsistencyTest.cpp
 )

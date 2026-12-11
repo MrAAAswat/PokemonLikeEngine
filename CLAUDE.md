@@ -1,0 +1,144 @@
+# CLAUDE.md — PokemonLikeEngine
+
+A Pokémon-style RPG in C++17 built on **PTSD** (Practical Tools for Simple Design, an SDL2 + OpenGL framework from NTUT's OOP course). The executable is `PokemonRIPOFF`. Most game content is data-driven from `Resources/`.
+
+This file describes the repo as of the `improve/fixes-tests-gameplay` branch (2026-12-11). If you change something listed here, update this file in the same commit.
+
+---
+
+## 1. Build and run
+
+```bash
+cmake -DCMAKE_BUILD_TYPE=Debug -B build
+cmake --build build -j4
+./build/PokemonRIPOFF          # run from the repo root
+```
+
+- **Debug only.** `CMakeLists.txt` stops with `FATAL_ERROR` for any other build type, because `RESOURCE_DIR` is an absolute path to `Resources/` baked in at compile time. The binary only runs on the machine that built it.
+- **First configure downloads dependencies** (SDL2, SDL2_image/ttf/mixer, GLEW, glm, spdlog, googletest, imgui, nlohmann/json) into `PTSD/lib/` and `build/_deps/`. It needs network access to GitHub. On Linux it also needs OpenGL headers (`libgl1-mesa-dev libglu1-mesa-dev`).
+  - If `github.com/.../archive/refs/tags/...zip` downloads are blocked (some sandboxes), `git clone --depth 1 --branch <tag>` spdlog `v1.10.0`, googletest `v1.13.0` and imgui `v1.90.4-docking` into `PTSD/lib/<name>` and pass `-DFETCHCONTENT_SOURCE_DIR_SPDLOG=…` (and `_GOOGLETEST`, `_IMGUI`) pointing at them.
+- **Use `-j4` or lower** on machines with little RAM; `-j16` has been seen to get `cc1plus` killed.
+- Include paths are case-sensitive on Linux/macOS: PTSD headers are under `Util/`, `Core/`, not `util/`.
+- A clean build has 4 known warnings in game code (3 unused parameters in `MapGenerator.cpp`; GCC on Windows also reports an unused `TypeToString` in `PokemonMenu.cpp`, Linux reports an extra `;` in `Character.hpp`). Don't add more.
+- Game code under `src/` is built once as the static library `PokemonGame`; the game (`main.cpp`) and the tests both link it.
+
+### Verifying a change
+
+```bash
+cmake --build build -j4                         # builds the game and PokemonTests
+ctest --test-dir build/tests --output-on-failure
+```
+
+1. The build must succeed with no new warnings.
+2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: type chart, damage, enemy AI, turn order, escaping, PP/Struggle, stat formula, EXP/evolution, save round-trip and corrupt saves, a 2,000-battle soak test, and **data consistency** (every learnset move exists, every species knows a move by Lv 5, every `evolvesTo`/encounter/trainer species exists, `types.json` covers all 18 types). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`.
+3. There is no CI yet; run the tests locally.
+4. UI, maps and animation can only be checked by running the game. Say so in your summary if you couldn't.
+
+---
+
+## 2. Layout
+
+```
+include/, src/      Game code (one .hpp/.cpp pair per class, PascalCase)
+tests/              googletest tests (own CMakeLists.txt; target PokemonTests)
+files.cmake         Explicit list of src/, include/ and tests/ files — ADD NEW FILES HERE
+CMakeLists.txt      Uses PTSD from ./PTSD (FETCHCONTENT_SOURCE_DIR_PTSD)
+PTSD/               Vendored, locally modified framework. Don't edit unless the task is about PTSD.
+Resources/
+  data/             JSON game data (see §4)
+  maps/             <Name>_ground.csv + <Name>_props.csv per map, connections.txt
+  trainers.JSON     Trainer parties (note the uppercase extension)
+  Pokemon/, Battle_anim/, UI/, audio/, tiles/, props/, npcs/, player/, ...  assets
+  PotentialAssests/ Unused candidate assets
+```
+
+`main.cpp` is added in `CMakeLists.txt`, not `files.cmake`. A new `.cpp` that isn't in `files.cmake` is silently not compiled.
+
+---
+
+## 3. Architecture
+
+### App (`App.cpp`, ~1,400 lines) — top-level state machine
+
+`App::State`: `START → TITLE → UPDATE` (overworld) and from there `DIALOGUE`, `START_MENU`, `POKEMON_MENU`, `INVENTORY_MENU`, `BATTLE`, `SHOP`, `PC`, `SETTINGS`, `END`. `App::Update()` dispatches to one `Process<State>State()` per state.
+
+- `App::Start()` initialises databases (`MoveDatabase`, `PokemonDatabase`, `TrainerDatabase`, `ItemDatabase`), settings and the title screen.
+- `App::InitGameLoad(slot)` clears `GameFlags`, then loads a save slot (or starts a new game) — called once per run; there is no return-to-title.
+- Overworld: `HandleOverworldInteraction` (NPCs, props such as the PC), `HandleOverworldWarping` (doors), `HandleOverworldEncounters` (wild battles on grass).
+- `ProcessDialogueState` (~316 lines) runs NPC actions after dialogue. NPC `action` values: `HEAL`, `SHOP`, `BATTLE`, `GIVE_ITEM`, `CHECK_ITEM`, `SELECT_STARTER`, `BUY_POKEMON`, `WARP`, `NONE`.
+
+### Battle
+
+- `BattleManager` — pure rules: damage, turn order (speed ties are a coin flip), PP/Struggle, status conditions, catching, escaping (`TryEscape`: main-series formula, a failed attempt costs the turn), EXP, level-up moves, evolution. States: `SELECTING_ACTION`, `SELECTING_MOVE`, `EXECUTING_PLAYER_TURN`, `EXECUTING_ENEMY_TURN`, `SHOWING_MESSAGE`, `BATTLE_WON`, `BATTLE_LOST`, `CATCHING`, `BATTLE_ESCAPED`. Enemy move choice is `ChooseEnemyMove()`: wild Pokémon pick at random; trainers pick the highest `ExpectedDamageScore` (power × STAB × effectiveness × accuracy × attack/defense), random among ties, random if nothing does damage.
+- `TypeChart` — type effectiveness loaded from `Resources/data/types.json` (18 types; pairs not listed are 1×).
+- `BattleUI` (~1,430 lines) — rendering and menus; `BattleAnimator` / `BattleAnimation` / `PokeballAnimator` — animations.
+- **Manager → UI communication is a queue of strings with inline tags**: `[ANIM:…]`, `[SYNC_PLAYER]n`, `[SYNC_ENEMY]n`, `[LEVEL_UP]`, `[LEARN_MOVE]`, `[REFRESH_PLAYER]`, `[BAG_MENU]`. If you add a tag, handle it in `BattleUI` and list it here. Long-term plan is typed events (see §6).
+
+### Data and state
+
+- `Pokemon` — stats computed from species base stats and level with the standard formula; moves with PP; status; held item; caught ball.
+- `PokemonDatabase` (`pokemon.json`), `MoveDatabase` (`moves.json`, `STRUGGLE_MOVE`), `TypeChart` (`types.json`), `TrainerDatabase` (`trainers.JSON`), `ItemDatabase` (`items.json`), `ItemHelper` (item effects) — static singletons loaded at start.
+- `SaveSystem` (header-only, `include/SaveSystem.hpp`) — `save_slot_<N>.json` (3 slots) written to the **current working directory**. Stores map, position, party, PC box, inventory, money, flags, looted items. `LoadGame` returns `false` for a missing or corrupt file and then changes nothing (the slot starts a new game).
+- Global state: `GameFlags::Flags` (story flags), `LootedItems`, `GameConfig::DoorRouting`.
+- `GameSettings` — `settings.json` in the working directory (volume).
+
+### Maps
+
+- Each map is `Resources/maps/<Name>_ground.csv` (tile IDs, see `GameConfig::TILE_*` and `tiles.json`) and `<Name>_props.csv` (`-1` = empty; otherwise a prop ID from `props.json`, or an NPC ID from `npcs.json` — NPC IDs are 100+ and mirrored as `GameConfig::NPC_*`).
+- `connections.txt` — warps, one per line: `srcMap srcX srcY -> destMap dstX dstY`. Add both directions.
+- `bgm_mapping.json` — map name → music file. `encounters.json` — keyed by map path (`"Resources/maps/level"`) → `{species, minLevel, maxLevel, weight}`.
+- `GENERATED_CAVE` is produced by `MapGenerator`.
+
+---
+
+## 4. How to add content (data first, code last)
+
+| To add | Edit |
+| --- | --- |
+| A species | `Resources/data/pokemon.json` (base stats, types, `catchRate`, `baseExp`, `moves` learnset, optional `evolvesTo`/`evolveLevel`) + sprites in `Resources/Pokemon/` |
+| A move | `Resources/data/moves.json` (`type`, `category`, `power`, `accuracy`, `pp`, `animation_key`, optional `effect`/`effectChance`, optional `note` for unimplemented mechanics) + animation in `battle_anim.json` / `TEST.json` |
+| A type matchup | `Resources/data/types.json` |
+| An item | `Resources/data/items.json`; new effect types need `ItemHelper` |
+| An NPC / trainer | `npcs.json` (+ a `GameConfig::NPC_*` constant), place its ID in a `_props.csv`; trainer parties in `trainers.JSON` |
+| A map | `_ground.csv` + `_props.csv`, `connections.txt`, `bgm_mapping.json`, `encounters.json` if it has grass |
+
+Every name used across files (moves in learnsets, species in encounters/trainers) must exist, or it is skipped with a warning at load. `DataConsistencyTest` checks this.
+
+---
+
+## 5. Conventions and rules
+
+- C++17, classes `PascalCase`, members `m_Name`, statics `s_Name`, 4-space indent. No root `.clang-format` yet — match the surrounding code.
+- Prefer moving hard-coded data into `Resources/data/*.json` over adding constants to code.
+- Randomness currently uses `rand()`; don't add new kinds of RNG without a reason.
+- Don't commit: `build/`, `save_slot_*.json`, `settings.json`, editor swap files (all in `.gitignore`).
+- Don't edit `PTSD/` for game features.
+- Keep `README.md` in sync; its layout section still describes an older layout (`savegame.json`, `Resources/Pokémon/`, `Trainer`, `getInstance()`).
+
+---
+
+## 6. Current state and backlog
+
+Verified on Windows (MinGW) with `ctest`: 41 tests pass. Working: stat scaling, saves (level, EXP, PP, status, held item, PC box), corrupt-save handling, status conditions, PP/Struggle, move learning/replacement, evolution (55 species), catching, switching in after a faint, full type chart, trainer AI, escape odds.
+
+### Gameplay gaps (highest priority first)
+
+1. **Move mechanics the engine doesn't implement.** Moves are in `moves.json` but behave as plain hits or do nothing: multi-hit (Double Kick, Fury Swipes, … hit once), fixed/variable damage (Seismic Toss, Night Shade, Super Fang, Dragon Rage, Counter, Endeavor, Flail: 0 damage), one-hit KOs (0 damage), stat stages (Growl, Swords Dance, …: no effect), confusion, flinch, recoil, draining, healing, Transform. New entries carry a `note`. Fixed damage and stat stages would make the most moves work.
+2. Abra, Cubone, Marowak, Magikarp, Ditto and Togepi know no damaging move at Lv 5 (Ditto's Transform does nothing yet).
+3. Stone and trade evolutions (Pikachu, Eevee, Kadabra, …) don't exist; only level-up evolution is supported.
+4. Old saves where a Pokémon knew "Sword Dance" drop that move on load (renamed to "Swords Dance").
+
+### Infrastructure
+
+- Add GitHub Actions: Linux Debug build + `ctest --test-dir build/tests` on push.
+- Make Release builds work (copy `Resources/` next to the binary; resolve it relative to the executable). Write saves/settings to a user data folder.
+- Add root `.clang-format`; set `CMAKE_EXPORT_COMPILE_COMMANDS ON`.
+- Decide whether `README.pdf` belongs in git.
+- Rename `Resources/Battle_anim/Trovão.png` to ASCII.
+
+### Structure (do incrementally, not as one big rewrite)
+
+- Replace the battle message tags with typed events (`Message`, `PlayAnimation`, `HpChanged`, `Fainted`, …) before adding more tags.
+- Split `App.cpp` into per-state scenes (overworld, dialogue, battle, menus); `ProcessDialogueState` first.
+- Split `BattleUI.cpp` by menu (fight / bag / party / messages).
+- Replace `NPC*` raw pointers held across map loads (e.g. `m_ActiveNPC`).

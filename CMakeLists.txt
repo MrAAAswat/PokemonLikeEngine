@@ -38,13 +38,36 @@ set(INCLUDE_DIR ${CMAKE_SOURCE_DIR}/include)
 list(TRANSFORM SRC_FILES PREPEND ${SRC_DIR}/)
 list(TRANSFORM INCLUDE_FILES PREPEND ${INCLUDE_DIR}/)
 
-# file(GLOB_RECURSE SRC_FILES src/*)
-# file(GLOB_RECURSE HEADER_FILES include/*)
+# Game code is built once as a library, linked by the game and by the tests.
+add_library(PokemonGame STATIC
+    ${SRC_FILES}
+    ${INCLUDE_FILES}
+)
+
+if(MSVC)
+    target_compile_options(PokemonGame PRIVATE /W4)
+else()
+    target_compile_options(PokemonGame PRIVATE -Wall -Wextra -pedantic)
+endif()
+
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    target_compile_definitions(PokemonGame PUBLIC RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Resources")
+else()
+    message(FATAL_ERROR "relative RESOURCE_DIR is WIP, Please use `-DCMAKE_BUILD_TYPE=Debug` build for now.")
+    # target_compile_definitions(PokemonGame PUBLIC RESOURCE_DIR="${CMAKE_INSTALL_PREFIX}/Resources")
+endif()
+
+target_include_directories(PokemonGame SYSTEM PUBLIC ${DEPENDENCY_INCLUDE_DIRS})
+target_include_directories(PokemonGame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/PTSD/include)
+target_include_directories(PokemonGame PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
+target_link_libraries(PokemonGame PUBLIC
+    PTSD
+    nlohmann_json::nlohmann_json
+)
 
 add_executable(${PROJECT_NAME}
     ${SRC_DIR}/main.cpp
-    ${SRC_FILES}
-    ${HEADER_FILES}
 )
 
 if(MSVC)
@@ -53,19 +76,15 @@ else()
     target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -pedantic)
 endif()
 
-if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-    target_compile_definitions(${PROJECT_NAME} PRIVATE RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Resources")
-else()
-    message(FATAL_ERROR "relative RESOURCE_DIR is WIP, Please use `-DCMAKE_BUILD_TYPE=Debug` build for now.")
-    # target_compile_definitions(${PROJECT_NAME} PRIVATE RESOURCE_DIR="${CMAKE_INSTALL_PREFIX}/Resources")
-endif()
-
-target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE ${DEPENDENCY_INCLUDE_DIRS})
-target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/PTSD/include)
-target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-
 target_link_libraries(${PROJECT_NAME}
     SDL2::SDL2main
-    PTSD
-    nlohmann_json::nlohmann_json
+    PokemonGame
 )
+
+# ---- Tests ---------------------------------------------------------------
+# Headless tests of the game logic (no window). See tests/CMakeLists.txt.
+option(POKEMON_BUILD_TESTS "Build the game-logic tests" ON)
+if(POKEMON_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

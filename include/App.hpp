@@ -9,7 +9,7 @@
 #include "PokemonMenu.hpp"
 #include "Map.hpp"
 #include "GameConfig.hpp"
-#include "util/Text.hpp"
+#include "Util/Text.hpp"
 #include "ShopMenu.hpp"
 #include "PCMenu.hpp"
 #include "SettingsMenu.hpp"

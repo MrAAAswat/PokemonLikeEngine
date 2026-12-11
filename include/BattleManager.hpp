@@ -43,8 +43,13 @@ public:
     // State queries
     BattleState GetState() const { return m_State; }
     void SetState(BattleState state) { m_State = state; }
+    // Swaps in another party member. Sending one out after the active Pokemon
+    // fainted resumes the battle (BATTLE_LOST only means "active one fainted"
+    // until the party is checked by BattleUI).
     void SetPlayerPokemon(std::shared_ptr<Pokemon> newPokemon) {
         m_PlayerPokemon = newPokemon;
+        if (m_State == BattleState::BATTLE_LOST && m_PlayerPokemon && !m_PlayerPokemon->IsFainted())
+            m_State = BattleState::SELECTING_ACTION;
     }
 
     std::shared_ptr<Pokemon> GetPlayerPokemon() { return m_PlayerPokemon; }
@@ -57,6 +62,17 @@ public:
     // left in any move it uses Struggle, whatever the index.
     TurnResult SelectMove(int moveIndex);
     TurnResult ThrowBall();
+    // Wild battles only. Success sets BATTLE_ESCAPED; a failed attempt costs
+    // the turn and the enemy attacks. Each attempt raises the odds.
+    TurnResult TryEscape();
+
+    // Index of the move the enemy will use, or -1 for Struggle. Wild Pokemon
+    // choose at random; trainers choose the highest ExpectedDamageScore.
+    int ChooseEnemyMove() const;
+    // power x STAB x type effectiveness x accuracy x (attack / defense).
+    // 0 for status moves and moves without base power.
+    static float ExpectedDamageScore(const Pokemon& attacker, const Pokemon& defender,
+                                     const std::string& moveName);
 
     // Item and catch logic
     void UseItem(std::shared_ptr<Character> player,
@@ -98,6 +114,7 @@ public:
 private:
     bool m_IsWildBattle;
     bool m_ExpAwarded = false;
+    int  m_EscapeAttempts = 0;
     std::string m_LastEnemyMove;
     std::shared_ptr<Pokemon> m_PlayerPokemon;
     std::shared_ptr<Pokemon> m_EnemyPokemon;
@@ -106,7 +123,6 @@ private:
     // One move by one side. moveIndex < 0 means Struggle.
     TurnResult ExecuteMove(bool attackerIsPlayer, int moveIndex);
     TurnResult ExecuteEnemyAction();
-    int  ChooseEnemyMove() const;
     // Sleep, freeze and paralysis checks. Appends lines to `msg`.
     bool CanAct(Pokemon& pokemon, std::string& msg);
     // Returns the message for the status being applied, or "" if nothing happened.

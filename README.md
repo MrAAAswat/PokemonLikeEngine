@@ -21,9 +21,9 @@ The project is written primarily in **C++**, using CMake for builds and JSON for
 - **Exploration & Movement** — grid-based 4-directional movement with tile collision (walls, water, buildings, NPCs)
 - **NPC Interaction** — talk to NPCs with `Z`; open the start menu with `I` (overworld only)
 - **Pokémon Collection** — encounter wild Pokémon in tall grass and capture them into your party
-- **Turn-Based Battles** — move/skill system with damage formulas and type effectiveness (super-effective / not very effective)
+- **Turn-Based Battles** — move/skill system with damage formulas and the full 18-type effectiveness chart (`Resources/data/types.json`)
 - **Leveling** — Pokémon gain EXP and level up after battle
-- **Gym Battles** — each town's Gym Leader has priority-based AI; defeating them rewards a Badge or key item
+- **Gym Battles** — trainers pick the move with the highest expected damage (power × STAB × type effectiveness × accuracy); defeating a Gym Leader rewards a Badge or key item
 - **Inventory & Shop** — earn money from battles, buy items from shops/NPCs, and manage potions, Poké Balls, and key items in a categorized inventory
 - **Persistent Saves** — full world state is saved, including player position, party, inventory, and progression flags
 

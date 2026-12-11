@@ -237,6 +237,8 @@
       "baseSpeed": 45,
       "catchRate": 255,
       "baseExp": 53,
+      "evolvesTo": "Metapod",
+      "evolveLevel": 7,
       "moves": [
         { "level": 1, "move": "Tackle" },
         { "level": 1, "move": "Growl" }
@@ -256,6 +258,8 @@
       "baseSpeed": 30,
       "catchRate": 120,
       "baseExp": 72,
+      "evolvesTo": "Butterfree",
+      "evolveLevel": 10,
       "moves": [
         { "level": 1, "move": "Tackle" },
         { "level": 1, "move": "Growl" }
@@ -297,6 +301,8 @@
       "baseSpeed": 50,
       "catchRate": 255,
       "baseExp": 52,
+      "evolvesTo": "Kakuna",
+      "evolveLevel": 7,
       "moves": [
         { "level": 1, "move": "Tackle" },
         { "level": 1, "move": "Growl" }
@@ -316,6 +322,8 @@
       "baseSpeed": 35,
       "catchRate": 120,
       "baseExp": 71,
+      "evolvesTo": "Beedrill",
+      "evolveLevel": 10,
       "moves": [
         { "level": 1, "move": "Tackle" },
         { "level": 1, "move": "Growl" }
@@ -357,6 +365,8 @@
       "baseSpeed": 56,
       "catchRate": 255,
       "baseExp": 55,
+      "evolvesTo": "Pidgeotto",
+      "evolveLevel": 18,
       "moves": [
         { "level": 1, "move": "Tackle" },
         { "level": 1, "move": "Growl" },
@@ -378,6 +388,8 @@
       "baseSpeed": 71,
       "catchRate": 120,
       "baseExp": 113,
+      "evolvesTo": "Pidgeot",
+      "evolveLevel": 36,
       "moves": [
         { "level": 1, "move": "Tackle" },
         { "level": 1, "move": "Growl" },
@@ -423,6 +435,8 @@
       "baseSpeed": 72,
       "catchRate": 255,
       "baseExp": 51,
+      "evolvesTo": "Raticate",
+      "evolveLevel": 20,
       "moves": [
         { "level": 1, "move": "Tackle" },
         { "level": 1, "move": "Tail Whip" },
@@ -467,6 +481,8 @@
       "baseSpeed": 70,
       "catchRate": 255,
       "baseExp": 58,
+      "evolvesTo": "Fearow",
+      "evolveLevel": 20,
       "moves": [
         { "level": 1, "move": "Tackle" },
         { "level": 1, "move": "Growl" },
@@ -511,6 +527,8 @@
       "baseSpeed": 55,
       "catchRate": 255,
       "baseExp": 62,
+      "evolvesTo": "Arbok",
+      "evolveLevel": 22,
       "moves": [
         { "level": 1, "move": "Wrap" },
         { "level": 1, "move": "Leer" },
@@ -603,6 +621,8 @@
       "baseSpeed": 40,
       "catchRate": 255,
       "baseExp": 93,
+      "evolvesTo": "Sandslash",
+      "evolveLevel": 22,
       "moves": [
         { "level": 1, "move": "Scratch" },
         { "level": 1, "move": "Growl" },
@@ -631,7 +651,7 @@
         { "level": 10, "move": "Rock Throw" },
         { "level": 17, "move": "Slash" },
         { "level": 28, "move": "Earthquake" },
-        { "level": 38, "move": "Sword Dance" }
+        { "level": 38, "move": "Swords Dance" }
       ],
       "sprite": "sandslash"
     },
@@ -648,6 +668,8 @@
       "baseSpeed": 41,
       "catchRate": 235,
       "baseExp": 59,
+      "evolvesTo": "Nidorina",
+      "evolveLevel": 16,
       "moves": [
         { "level": 1, "move": "Growl" },
         { "level": 1, "move": "Tackle" },
@@ -720,6 +742,8 @@
       "baseSpeed": 50,
       "catchRate": 235,
       "baseExp": 60,
+      "evolvesTo": "Nidorino",
+      "evolveLevel": 16,
       "moves": [
         { "level": 1, "move": "Leer" },
         { "level": 1, "move": "Tackle" },
@@ -935,6 +959,8 @@
       "baseSpeed": 55,
       "catchRate": 255,
       "baseExp": 54,
+      "evolvesTo": "Golbat",
+      "evolveLevel": 22,
       "moves": [
         { "level": 1, "move": "Leech Life" },
         { "level": 6, "move": "Supersonic" },
@@ -981,6 +1007,8 @@
       "baseSpeed": 30,
       "catchRate": 255,
       "baseExp": 78,
+      "evolvesTo": "Gloom",
+      "evolveLevel": 21,
       "moves": [
         { "level": 1, "move": "Absorb" },
         { "level": 1, "move": "Growl" },
@@ -1050,6 +1078,8 @@
       "baseSpeed": 25,
       "catchRate": 190,
       "baseExp": 70,
+      "evolvesTo": "Parasect",
+      "evolveLevel": 24,
       "moves": [
         { "level": 1, "move": "Scratch" },
         { "level": 6, "move": "Stun Spore" },
@@ -1098,6 +1128,8 @@
       "baseSpeed": 45,
       "catchRate": 190,
       "baseExp": 75,
+      "evolvesTo": "Venomoth",
+      "evolveLevel": 31,
       "moves": [
         { "level": 1, "move": "Tackle" },
         { "level": 1, "move": "Disable" },
@@ -1152,11 +1184,13 @@
       "baseSpeed": 95,
       "catchRate": 255,
       "baseExp": 81,
+      "evolvesTo": "Dugtrio",
+      "evolveLevel": 26,
       "moves": [
         { "level": 1, "move": "Scratch" },
         { "level": 1, "move": "Growl" },
         { "level": 9, "move": "Dig" },
-        { "level": 15, "move": "Sand-Attack" },
+        { "level": 15, "move": "Sand Attack" },
         { "level": 22, "move": "Slash" },
         { "level": 29, "move": "Earthquake" }
       ],
@@ -1179,7 +1213,7 @@
         { "level": 1, "move": "Scratch" },
         { "level": 1, "move": "Growl" },
         { "level": 9, "move": "Dig" },
-        { "level": 15, "move": "Sand-Attack" },
+        { "level": 15, "move": "Sand Attack" },
         { "level": 22, "move": "Slash" },
         { "level": 29, "move": "Earthquake" },
         { "level": 40, "move": "Fissure" }
@@ -1199,6 +1233,8 @@
       "baseSpeed": 90,
       "catchRate": 255,
       "baseExp": 69,
+      "evolvesTo": "Persian",
+      "evolveLevel": 28,
       "moves": [
         { "level": 1, "move": "Scratch" },
         { "level": 1, "move": "Growl" },
@@ -1247,6 +1283,8 @@
       "baseSpeed": 55,
       "catchRate": 190,
       "baseExp": 80,
+      "evolvesTo": "Golduck",
+      "evolveLevel": 33,
       "moves": [
         { "level": 1, "move": "Scratch" },
         { "level": 1, "move": "Tail Whip" },
@@ -1293,6 +1331,8 @@
       "baseSpeed": 70,
       "catchRate": 190,
       "baseExp": 74,
+      "evolvesTo": "Primeape",
+      "evolveLevel": 28,
       "moves": [
         { "level": 1, "move": "Scratch" },
         { "level": 1, "move": "Leer" },
@@ -1390,10 +1430,12 @@
       "baseSpeed": 90,
       "catchRate": 255,
       "baseExp": 77,
+      "evolvesTo": "Poliwhirl",
+      "evolveLevel": 25,
       "moves": [
         { "level": 1, "move": "Water Gun" },
         { "level": 1, "move": "Hypnosis" },
-        { "level": 13, "move": "Doubleslap" },
+        { "level": 13, "move": "Double Slap" },
         { "level": 19, "move": "Bubble" },
         { "level": 25, "move": "Body Slam" },
         { "level": 31, "move": "Amnesia" },
@@ -1417,7 +1459,7 @@
       "moves": [
         { "level": 1, "move": "Water Gun" },
         { "level": 1, "move": "Hypnosis" },
-        { "level": 13, "move": "Doubleslap" },
+        { "level": 13, "move": "Double Slap" },
         { "level": 19, "move": "Bubble" },
         { "level": 25, "move": "Body Slam" },
         { "level": 31, "move": "Amnesia" },
@@ -1441,7 +1483,7 @@
       "moves": [
         { "level": 1, "move": "Water Gun" },
         { "level": 1, "move": "Hypnosis" },
-        { "level": 13, "move": "Doubleslap" },
+        { "level": 13, "move": "Double Slap" },
         { "level": 19, "move": "Bubble" },
         { "level": 25, "move": "Body Slam" },
         { "level": 31, "move": "Amnesia" },
@@ -1463,6 +1505,8 @@
       "baseSpeed": 90,
       "catchRate": 200,
       "baseExp": 73,
+      "evolvesTo": "Kadabra",
+      "evolveLevel": 16,
       "moves": [
         { "level": 1, "move": "Teleport" }
       ],
@@ -1526,6 +1570,8 @@
       "baseSpeed": 35,
       "catchRate": 180,
       "baseExp": 88,
+      "evolvesTo": "Machoke",
+      "evolveLevel": 28,
       "moves": [
         { "level": 1, "move": "Low Kick" },
         { "level": 1, "move": "Leer" },
@@ -1598,6 +1644,8 @@
       "baseSpeed": 40,
       "catchRate": 255,
       "baseExp": 84,
+      "evolvesTo": "Weepinbell",
+      "evolveLevel": 21,
       "moves": [
         { "level": 1, "move": "Vine Whip" },
         { "level": 1, "move": "Growl" },
@@ -1667,6 +1715,8 @@
       "baseSpeed": 70,
       "catchRate": 190,
       "baseExp": 105,
+      "evolvesTo": "Tentacruel",
+      "evolveLevel": 30,
       "moves": [
         { "level": 1, "move": "Acid" },
         { "level": 1, "move": "Supersonic" },
@@ -1719,6 +1769,8 @@
       "baseSpeed": 20,
       "catchRate": 255,
       "baseExp": 86,
+      "evolvesTo": "Graveler",
+      "evolveLevel": 25,
       "moves": [
         { "level": 1, "move": "Tackle" },
         { "level": 11, "move": "Rock Throw" },
@@ -1785,6 +1837,8 @@
       "baseSpeed": 90,
       "catchRate": 190,
       "baseExp": 152,
+      "evolvesTo": "Rapidash",
+      "evolveLevel": 40,
       "moves": [
         { "level": 1, "move": "Tackle" },
         { "level": 1, "move": "Growl" },
@@ -1830,6 +1884,8 @@
       "baseSpeed": 15,
       "catchRate": 190,
       "baseExp": 99,
+      "evolvesTo": "Slowbro",
+      "evolveLevel": 37,
       "moves": [
         { "level": 1, "move": "Confusion" },
         { "level": 1, "move": "Disable" },
@@ -1879,6 +1935,8 @@
       "baseSpeed": 45,
       "catchRate": 190,
       "baseExp": 89,
+      "evolvesTo": "Magneton",
+      "evolveLevel": 30,
       "moves": [
         { "level": 1, "move": "Thunder Shock" },
         { "level": 1, "move": "Growl" },
@@ -1923,7 +1981,7 @@
       "baseExp": 132,
       "moves": [
         { "level": 1, "move": "Peck" },
-        { "level": 1, "move": "Sand-Attack" },
+        { "level": 1, "move": "Sand Attack" },
         { "level": 7, "move": "Leer" },
         { "level": 15, "move": "Fury Attack" },
         { "level": 23, "move": "Swords Dance" },
@@ -1945,6 +2003,8 @@
       "baseSpeed": 75,
       "catchRate": 190,
       "baseExp": 96,
+      "evolvesTo": "Dodrio",
+      "evolveLevel": 31,
       "moves": [
         { "level": 1, "move": "Peck" },
         { "level": 1, "move": "Growl" },
@@ -1993,6 +2053,8 @@
       "baseSpeed": 45,
       "catchRate": 190,
       "baseExp": 100,
+      "evolvesTo": "Dewgong",
+      "evolveLevel": 34,
       "moves": [
         { "level": 1, "move": "Headbutt" },
         { "level": 1, "move": "Growl" },
@@ -2039,6 +2101,8 @@
       "baseSpeed": 25,
       "catchRate": 190,
       "baseExp": 90,
+      "evolvesTo": "Muk",
+      "evolveLevel": 38,
       "moves": [
         { "level": 1, "move": "Pound" },
         { "level": 1, "move": "Disable" },
@@ -2233,6 +2297,8 @@
       "baseSpeed": 42,
       "catchRate": 190,
       "baseExp": 102,
+      "evolvesTo": "Hypno",
+      "evolveLevel": 26,
       "moves": [
         { "level": 1, "move": "Pound" },
         { "level": 1, "move": "Hypnosis" },
@@ -2283,6 +2349,8 @@
       "baseSpeed": 50,
       "catchRate": 225,
       "baseExp": 115,
+      "evolvesTo": "Kingler",
+      "evolveLevel": 28,
       "moves": [
         { "level": 1, "move": "Bubble" },
         { "level": 1, "move": "Leer" },
@@ -2331,6 +2399,8 @@
       "baseSpeed": 100,
       "catchRate": 190,
       "baseExp": 103,
+      "evolvesTo": "Electrode",
+      "evolveLevel": 30,
       "moves": [
         { "level": 1, "move": "Thunder Shock" },
         { "level": 9, "move": "Thunderbolt" },
@@ -2425,6 +2495,8 @@
       "baseSpeed": 35,
       "catchRate": 190,
       "baseExp": 87,
+      "evolvesTo": "Marowak",
+      "evolveLevel": 28,
       "moves": [
         { "level": 1, "move": "Growl" },
         { "level": 1, "move": "Tail Whip" },
@@ -2549,6 +2621,8 @@
       "baseSpeed": 35,
       "catchRate": 190,
       "baseExp": 114,
+      "evolvesTo": "Weezing",
+      "evolveLevel": 35,
       "moves": [
         { "level": 1, "move": "Poison Gas" },
         { "level": 1, "move": "Tackle" },
@@ -2599,6 +2673,8 @@
       "baseSpeed": 25,
       "catchRate": 120,
       "baseExp": 135,
+      "evolvesTo": "Rhydon",
+      "evolveLevel": 42,
       "moves": [
         { "level": 1, "move": "Horn Attack" },
         { "level": 1, "move": "Leer" },
@@ -2725,6 +2801,8 @@
       "baseSpeed": 60,
       "catchRate": 225,
       "baseExp": 83,
+      "evolvesTo": "Seadra",
+      "evolveLevel": 32,
       "moves": [
         { "level": 1, "move": "Bubble" },
         { "level": 1, "move": "Smokescreen" },
@@ -2771,6 +2849,8 @@
       "baseSpeed": 63,
       "catchRate": 225,
       "baseExp": 111,
+      "evolvesTo": "Seaking",
+      "evolveLevel": 33,
       "moves": [
         { "level": 1, "move": "Peck" },
         { "level": 1, "move": "Tail Whip" },
@@ -2924,7 +3004,7 @@
         { "level": 16, "move": "Double Slap" },
         { "level": 20, "move": "Ice Punch" },
         { "level": 24, "move": "Body Slam" },
-        { "level": 28, "move": "Thrashing" },
+        { "level": 28, "move": "Thrash" },
         { "level": 39, "move": "Blizzard" }
       ],
       "sprite": "jynx"
@@ -3044,6 +3124,8 @@
       "baseSpeed": 80,
       "catchRate": 255,
       "baseExp": 20,
+      "evolvesTo": "Gyarados",
+      "evolveLevel": 20,
       "moves": [
         { "level": 1, "move": "Splash" },
         { "level": 15, "move": "Tackle" },
@@ -3260,6 +3342,8 @@
       "baseSpeed": 35,
       "catchRate": 45,
       "baseExp": 99,
+      "evolvesTo": "Omastar",
+      "evolveLevel": 40,
       "moves": [
         { "level": 1, "move": "Constrict" },
         { "level": 1, "move": "Withdraw" },
@@ -3311,6 +3395,8 @@
       "baseSpeed": 55,
       "catchRate": 45,
       "baseExp": 97,
+      "evolvesTo": "Kabutops",
+      "evolveLevel": 40,
       "moves": [
         { "level": 1, "move": "Scratch" },
         { "level": 1, "move": "Harden" },
@@ -3493,6 +3579,8 @@
       "baseSpeed": 50,
       "catchRate": 45,
       "baseExp": 67,
+      "evolvesTo": "Dragonair",
+      "evolveLevel": 30,
       "moves": [
         { "level": 1, "move": "Wrap" },
         { "level": 1, "move": "Leer" },
@@ -3518,6 +3606,8 @@
       "baseSpeed": 70,
       "catchRate": 45,
       "baseExp": 144,
+      "evolvesTo": "Dragonite",
+      "evolveLevel": 55,
       "moves": [
         { "level": 1, "move": "Wrap" },
         { "level": 1, "move": "Leer" },
@@ -3806,6 +3896,8 @@
   "baseSpeed": 80,
   "catchRate": 120,
   "baseExp": 113,
+  "evolvesTo": "Staraptor",
+  "evolveLevel": 34,
   "moves": [
     { "level": 1, "move": "Tackle" },
     { "level": 1, "move": "Growl" },
