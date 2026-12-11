@@ -30,6 +30,8 @@ set(SRC_FILES
     GameSettings.cpp
     SettingsMenu.cpp
     BattleEvent.cpp
+    NpcActions.cpp
+    AppDialogue.cpp
     ResourcePaths.cpp
     TypeChart.cpp
 
@@ -72,6 +74,7 @@ set(INCLUDE_FILES
     GameSettings.hpp
     SettingsMenu.hpp
     BattleEvent.hpp
+    NpcActions.hpp
     ResourcePaths.hpp
     TypeChart.hpp
 )
@@ -87,4 +90,5 @@ set(TEST_FILES
     ResourcePathsTest.cpp
     BattleEventTest.cpp
     StatStageTest.cpp
+    NpcActionsTest.cpp
 )

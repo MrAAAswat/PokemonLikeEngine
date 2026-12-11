@@ -22,6 +22,34 @@
 #include "Util/BGM.hpp"
 
 
+// One line of overworld dialogue. Most are text; the other kinds run when the
+// line is reached (after a Rare Candy outside battle).
+struct DialogueLine {
+    enum class Kind {
+        Text,       // show `text`
+        LearnMove,  // party member `partyIndex` wants to learn `text` but knows 4 moves
+        Evolve,     // party member `partyIndex` evolves now
+    };
+    Kind kind = Kind::Text;
+    std::string text;
+    int partyIndex = -1;
+
+    DialogueLine(std::string line) : text(std::move(line)) {}   // implicit: plain text
+    DialogueLine(const char* line) : text(line) {}
+    static DialogueLine LearnMove(int partyIndex, std::string move) {
+        DialogueLine l(std::move(move));
+        l.kind = Kind::LearnMove;
+        l.partyIndex = partyIndex;
+        return l;
+    }
+    static DialogueLine Evolve(int partyIndex) {
+        DialogueLine l("");
+        l.kind = Kind::Evolve;
+        l.partyIndex = partyIndex;
+        return l;
+    }
+};
+
 struct InteractionResult {
     std::vector<std::string> dialogueLines; 
     std::string specialAction;              
@@ -55,7 +83,7 @@ public:
     void ProcessTitleState();
     void End();
 
-    std::vector<std::string> m_CurrentDialogueLines;
+    std::vector<DialogueLine> m_CurrentDialogueLines;
     size_t m_CurrentDialogueIndex = 0;
     std::shared_ptr<StartMenu> m_StartMenu;
     bool JustFinishedMoving() const { return m_JustFinishedMoving; }
@@ -139,6 +167,34 @@ private:
     void InitUI();
     void PerformQuickSave();
 
+    // What an NPC does after its dialogue, copied out of the NPC before
+    // m_ActiveNPC is released.
+    struct NpcActionRequest {
+        NPCAction action = NPCAction::NONE;
+        std::string data;           // item, starter species, warp "<map> <x> <y>", ...
+        std::string flag;           // story flag the action sets
+        ItemCategory category = ItemCategory::GENERAL;
+        std::vector<std::shared_ptr<Pokemon>> party;   // BATTLE
+        std::string rewardItem;                        // BATTLE
+        ItemCategory rewardCategory = ItemCategory::GENERAL;
+        int rewardQty = 0;
+        int rewardMoney = 0;
+        std::vector<ShopItem> shopItems;               // SHOP
+    };
+    static NpcActionRequest TakeNpcAction(NPC& npc);
+    // Runs the action; sets m_CurrentState (UPDATE unless the action opens something).
+    void RunNpcAction(const NpcActionRequest& request);
+    void HandleHealAction(const NpcActionRequest& request);
+    void HandleShopAction(const NpcActionRequest& request);
+    void HandleGiveItemAction(const NpcActionRequest& request);
+    void HandleBattleAction(const NpcActionRequest& request);
+    void HandleCheckItemAction(const NpcActionRequest& request);
+    void HandleWarpAction(const NpcActionRequest& request);
+    void HandleSelectStarterAction(const NpcActionRequest& request);
+    void HandleBuyPokemonAction(const NpcActionRequest& request);
+    // "Do you want to choose X?" after SELECT_STARTER: Z gives it, X declines.
+    void ProcessStarterConfirm();
+
     // State Processing Delegates
     void ProcessDialogueState();
     void ProcessStartMenuState();
@@ -148,9 +204,12 @@ private:
     // Overworld item use: bag -> choose a Pokemon -> dialogue with the result.
     void OpenBag();
     void UseFieldItem(int partyIndex);
-    // Dialogue helpers. Lines may hold tags: "[LEARN_MOVE]<idx>|<move>" opens
-    // the forget-a-move prompt, "[EVOLVE]<idx>" evolves that party member.
-    void ShowDialogue(const std::vector<std::string>& lines);
+    // ---- Dialogue (src/AppDialogue.cpp) ----
+    // Opens the dialogue box on `lines`; `npc` runs its action when it closes
+    // (nullptr: none). Shows the first line if there is one.
+    void OpenDialogue(const std::vector<DialogueLine>& lines, NPC* npc);
+    // A plain message from a menu (no NPC action afterwards). Ignores no lines.
+    void ShowDialogue(const std::vector<DialogueLine>& lines);
     void ShowDialogueLine();
     void SetDialogueText(const std::string& text);
     void ShowFieldLearnPrompt();

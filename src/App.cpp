@@ -111,24 +111,10 @@ void App::InitSystems() {
     m_Renderer = std::make_shared<Util::Renderer>();
     m_Map = std::make_shared<Map>();
     m_Map->SetInteractionCallback([this](NPC* npc) {
-        m_ActiveNPC = npc;
         m_Character->StopMoving();
-        m_CurrentState = State::DIALOGUE;
-        m_DialogueBoxUI->SetVisible(true);
-        m_DialogueUI->SetVisible(true);
-
-        // Face the NPC toward the player
         npc->FaceToward(m_Character->GetGridX(), m_Character->GetGridY());
-
-        // Get the dialogue lines
-        m_CurrentDialogueLines = npc->Interact(*m_Character);
-        m_CurrentDialogueIndex = 0;
-
-        if (!m_CurrentDialogueLines.empty()) {
-            m_DialogueText->SetText(m_CurrentDialogueLines[0]);
-            float textHalfWidth = m_DialogueText->GetSize().x / 2.0f;
-            m_DialogueUI->m_Transform.translation.x = -600.0f + textHalfWidth;
-        }
+        const auto lines = npc->Interact(*m_Character);
+        OpenDialogue(std::vector<DialogueLine>(lines.begin(), lines.end()), npc);
     });
     m_Map->SetRenderer(m_Renderer); 
     m_PokemonMenu = std::make_shared<PokemonMenu>(m_Renderer);
@@ -540,11 +526,7 @@ void App::HandleOverworldInteraction(int checkX, int checkY) {
     }
 
     if (targetNPC) {
-        m_ActiveNPC = targetNPC.get();;
         m_Character->StopMoving();
-        m_CurrentState = State::DIALOGUE; 
-        m_DialogueBoxUI->SetVisible(true);
-        m_DialogueUI->SetVisible(true);
 
         Character::Direction playerDir = m_Character->GetFacingDirection();
         if (playerDir == Character::Direction::UP)         targetNPC->SetDirection(Character::Direction::DOWN);
@@ -552,28 +534,14 @@ void App::HandleOverworldInteraction(int checkX, int checkY) {
         else if (playerDir == Character::Direction::LEFT)  targetNPC->SetDirection(Character::Direction::RIGHT);
         else if (playerDir == Character::Direction::RIGHT) targetNPC->SetDirection(Character::Direction::LEFT);
 
-        m_CurrentDialogueLines = targetNPC->Interact(*m_Character);
-        m_CurrentDialogueIndex = 0; 
-
-        if (!m_CurrentDialogueLines.empty()) {
-            m_DialogueText->SetText(m_CurrentDialogueLines[m_CurrentDialogueIndex]);
-            float textHalfWidth = m_DialogueText->GetSize().x / 2.0f;
-            m_DialogueUI->m_Transform.translation.x = -600.0f + textHalfWidth;
-        }
+        const auto lines = targetNPC->Interact(*m_Character);
+        OpenDialogue(std::vector<DialogueLine>(lines.begin(), lines.end()), targetNPC.get());
     }
     else {
         std::string collectedItem = m_Map->CollectItemAt(checkX, checkY, *m_Character);
         if (!collectedItem.empty()) {
             m_Character->StopMoving();
-            m_CurrentState = State::DIALOGUE; 
-            m_DialogueBoxUI->SetVisible(true);
-            m_DialogueUI->SetVisible(true);
-            
-            m_CurrentDialogueLines = { "Obtained 1x " + collectedItem + "!" };
-            m_CurrentDialogueIndex = 0;
-            m_DialogueText->SetText(m_CurrentDialogueLines[m_CurrentDialogueIndex]);
-            float textHalfWidth = m_DialogueText->GetSize().x / 2.0f;
-            m_DialogueUI->m_Transform.translation.x = -600.0f + textHalfWidth;
+            OpenDialogue({"Obtained 1x " + collectedItem + "!"}, nullptr);
         }
     }
 }
@@ -786,324 +754,6 @@ void App::ProcessShopState() {
     }
 }
 
-void App::ProcessDialogueState() {
-    // --- NEW: Intercept for Starter Confirmation Overlay ---
-    if (m_PendingStarterConfirm) {
-        if (Util::Input::IsKeyDown(Util::Keycode::Z)) {
-            // Player chose YES
-            m_Character->AddPokemon(m_StarterToGive);
-            GameFlags::Set("chosen_starter", true);
-            LOG_INFO("Player selected starter: {}", m_StarterToGive->GetName());
-
-            m_PokemonMenu->Hide(); // Hide the preview overlay
-            m_PendingStarterConfirm = false;
-
-            // Immediately show the success text
-            m_CurrentDialogueLines = { "Received " + m_StarterToGive->GetName() + "! Take good care of it!" };
-            m_CurrentDialogueIndex = 0;
-            m_DialogueText->SetText(m_CurrentDialogueLines[0]);
-            float textHalfWidth = m_DialogueText->GetSize().x / 2.0f;
-            m_DialogueUI->m_Transform.translation.x = -600.0f + textHalfWidth;
-            
-            m_StarterToGive.reset();
-        }
-        else if (Util::Input::IsKeyDown(Util::Keycode::X) || Util::Input::IsKeyDown(Util::Keycode::ESCAPE)) {
-            // Player chose NO
-            m_PokemonMenu->Hide(); // Hide the preview overlay
-            m_PendingStarterConfirm = false;
-
-            // Immediately show the rejection text
-            m_CurrentDialogueLines = { "You decided not to choose " + m_StarterToGive->GetName() + "." };
-            m_CurrentDialogueIndex = 0;
-            m_DialogueText->SetText(m_CurrentDialogueLines[0]);
-            float textHalfWidth = m_DialogueText->GetSize().x / 2.0f;
-            m_DialogueUI->m_Transform.translation.x = -600.0f + textHalfWidth;
-            
-            m_StarterToGive.reset();
-        }
-        return; // Block normal dialogue Z-advance while the prompt is active
-    }
-
-    // Overworld "forget a move?" prompt takes all input while it is open
-    if (m_FieldLearn.active) {
-        ProcessFieldLearnPrompt();
-        return;
-    }
-
-    if (!Util::Input::IsKeyDown(Util::Keycode::Z)) return;
-
-    if (!m_CurrentDialogueLines.empty() &&
-        m_CurrentDialogueIndex < m_CurrentDialogueLines.size() - 1) {
-        m_CurrentDialogueIndex++;
-        ShowDialogueLine();
-        return;
-    }
-
-    m_DialogueBoxUI->SetVisible(false);
-    m_DialogueUI->SetVisible(false);
-    m_Map->SetPaused(false);
-
-    if (!m_ActiveNPC) {
-        m_CurrentState = State::UPDATE;
-        return;
-    }
-
-    const NPCAction action      = m_ActiveNPC->GetActionType();
-    const std::string data      = m_ActiveNPC->GetActionData();
-    const std::string flag      = m_ActiveNPC->GetInteractFlag();
-    const ItemCategory category = m_ActiveNPC->GetActionCategory();
-    auto npcParty               = m_ActiveNPC->GetParty();
-
-    std::string rewardItem;
-    ItemCategory itemType = ItemCategory::GENERAL;
-    int rewardQty = 0;
-    int rewardMoney = 0;
-    if (action == NPCAction::BATTLE) {
-        rewardItem = m_ActiveNPC->GetRewardItemName();
-        rewardQty  = m_ActiveNPC->GetRewardQuantity();
-        rewardMoney  = m_ActiveNPC->GetRewardMoney(); 
-        itemType = m_ActiveNPC->GetRewardItemCategory(); 
-
-    }
-
-    std::vector<ShopItem> shopItems;
-    if (action == NPCAction::SHOP)
-        shopItems = m_ActiveNPC->GetShopItems();
-
-    m_ActiveNPC->SetLocked(false);
-    m_ActiveNPC = nullptr;
-
-    switch (action) {
-
-        case NPCAction::HEAL: {
-            for (auto& pokemon : m_Character->GetParty())
-                if (pokemon) pokemon->FullRestore();   // HP, PP and status
-            m_LastHealMapPath = m_Map->GetCurrentLevelPath();
-            m_LastHealX       = m_Character->GetGridX();
-            m_LastHealY       = m_Character->GetGridY();
-            m_HasHealLocation = true;
-            if (!flag.empty()) GameFlags::Set(flag, true);
-            m_CurrentState = State::UPDATE;
-            break;
-        }
-
-        case NPCAction::SHOP: {
-            if (!shopItems.empty()) {
-                m_CurrentShopData.items = shopItems;
-                m_CurrentShopData.shopName = "Shop";
-                auto getProps = [](const std::string& name) -> const ItemProperties& {
-                    return ItemDatabase::GetProperties(name);
-                };
-                m_ShopMenu->LoadBuyItems(m_CurrentShopData.items, getProps);
-                m_ShopMenu->Show(ShopMenu::Mode::BUY, m_Character->GetMoney());
-                m_CurrentState = State::SHOP;
-            } else {
-                LOG_WARN("SHOP NPC had no shopItems – shop not opened.");
-                m_CurrentState = State::UPDATE;
-            }
-            break;
-        }
-
-        case NPCAction::GIVE_ITEM: {
-            if (!data.empty()) {
-                m_Character->AddItem(data, category, 1);
-                LOG_INFO("Player received: {} (qty: 1)", data);
-            }
-            if (!flag.empty()) GameFlags::Set(flag, true);
-            m_CurrentState = State::UPDATE;
-            break;
-        }
-
-        case NPCAction::BATTLE: {
-            m_PendingRewardItem   = rewardItem;
-            m_PendingRewardQty    = rewardQty;
-            m_PendingRewardMoney = rewardMoney;
-            m_PendingBattleFlag   = flag;
-            m_PendingRewardCategory = itemType;
-
-            m_Character->SetVisible(false);
-            m_Map->SetVisible(false);
-            m_BattleUI->StartTrainerBattle(m_Character->GetParty(), npcParty, m_PendingBattleFlag);
-            
-            // Look up the specific conversation flag
-            std::string battleTrack = GetMapBGM(flag);
-            
-            // If no specific music exists for this dialogue flag, use the default battle music
-            if (battleTrack == GetMapBGM("DEFAULT")) {
-                battleTrack = GetMapBGM("DEFAULT_BATTLE");
-            }
-            
-            PlayBGM(battleTrack);
-            
-            m_CurrentState = State::BATTLE;
-            break;
-        }
-
-        case NPCAction::CHECK_ITEM: {
-            if (!data.empty() && m_Character->GetItemCount(data) > 0) {
-                if (!flag.empty()) GameFlags::Set(flag, true);
-            }
-            m_CurrentState = State::UPDATE;
-            break;
-        }
-        case NPCAction::WARP: {
-            std::istringstream iss(data);
-            std::string mapFile;
-            int wx, wy;
-            if (iss >> mapFile >> wx >> wy) {
-                std::string fullPath = MAP_DIR + mapFile;
-                m_Map->LoadLevel(fullPath);
-                m_Map->LoadConnections(ResourcePath("/maps/connections.txt"));
-                m_Character->SetGridPosition(wx, wy);
-                m_Map->WarpTo(wx, wy);
-            }
-            m_Character->StopMoving();
-            m_Character->ClearDoorFlag();
-            m_CurrentState = State::UPDATE;
-            break;
-        }
-
-        case NPCAction::SELECT_STARTER: {
-            if (!data.empty() && !GameFlags::Get("chosen_starter")) {
-                // Starters come from pokemon.json like every other Pokemon,
-                // so their stats follow the level formula.
-                std::shared_ptr<Pokemon> preview = nullptr;
-                if (data == "Bulbasaur" || data == "Charmander" || data == "Squirtle") {
-                    preview = PokemonDatabase::CreatePokemon(data, 5);
-                }
-                else if (data == "Gengar") {
-                    preview = PokemonDatabase::CreatePokemon("Gengar", 30);
-                    if (preview) {
-                        preview->ClearMoves();
-                        preview->LearnMove("Thunderbolt");
-                        preview->LearnMove("Flamethrower");
-                    }
-                }
-
-                if (preview) {
-                    m_StarterToGive = preview;
-                    m_PendingStarterConfirm = true; // Flag tells ProcessDialogueState to wait for Z/X
-                    
-                    // Show the visual overlay
-                    m_PokemonMenu->ShowPreview(*preview); 
-
-                    // Alter the text box to prompt the user
-                    m_CurrentDialogueLines = { "Do you want to choose " + preview->GetName() + "? [Z] Yes  [X] No" };
-                    m_CurrentDialogueIndex = 0;
-                    m_DialogueText->SetText(m_CurrentDialogueLines[0]);
-                    float textHalfWidth = m_DialogueText->GetSize().x / 2.0f;
-                    m_DialogueUI->m_Transform.translation.x = -600.0f + textHalfWidth;
-                    
-                    // Ensure dialogue UI stays fully visible
-                    m_DialogueBoxUI->SetVisible(true);
-                    m_DialogueUI->SetVisible(true);
-
-                    // Force state back to DIALOGUE so the interception block catches the very next frame
-                    m_CurrentState = State::DIALOGUE;
-                } else {
-                    LOG_ERROR("Unknown starter species: {}", data);
-                    m_CurrentState = State::UPDATE;
-                }
-            } else {
-                m_CurrentState = State::UPDATE;
-            }
-            break;
-        }
-
-        case NPCAction::BUY_POKEMON: {
-            std::vector<std::string> feedback;
-            std::string species = "Gengar";
-            int price = 3000;
-            std::string minBall = "Greatball";
-
-            bool hasGengar = false;
-            bool hasCharizard = false;
-            for (auto& p : m_Character->GetParty()) {
-                if (p) {
-                    if (p->GetName() == "Gengar") hasGengar = true;
-                    if (p->GetName() == "Charizard") hasCharizard = true;
-                }
-            }
-
-            if (!hasGengar) {
-                species = "Gengar";
-                price = 3000;
-                minBall = "Greatball";
-            } else if (!hasCharizard) {
-                species = "Charizard";
-                price = 10000;
-                minBall = "Masterball";
-            } else {
-                feedback = { "I have no more powerful Pokemon to sell." };
-                goto show_feedback;
-            }
-
-            {
-                auto getBallRank = [](const std::string& name) {
-                    if (name == "Pokeball") return 1;
-                    if (name == "Greatball") return 2;
-                    if (name == "Ultraball") return 3;
-                    if (name == "Masterball") return 4;
-                    return 0;
-                };
-
-                int requiredRank = getBallRank(minBall);
-                std::string bestBall = "";
-                int bestRank = 100;
-
-                for (const auto& pair : m_Character->GetInventory()) {
-                    const std::string& name = pair.first;
-                    const auto& inv = pair.second;
-                    if (inv.category == ItemCategory::POKEBALLS) {
-                        int r = getBallRank(name);
-                        if (r >= requiredRank && r < bestRank) {
-                            bestRank = r;
-                            bestBall = name;
-                        }
-                    }
-                }
-
-                if (bestBall.empty()) {
-                    feedback = { "Go get the right ball!", "That " + species + " won't fit in what you have." };
-                } else if (m_Character->GetMoney() < price) {
-                    feedback = { "You don't have enough money!", "That " + species + " costs " + std::to_string(price) + "." };
-                } else {
-                    m_Character->SpendMoney(price);
-                    m_Character->RemoveItem(bestBall, 1);
-                    auto pkmn = PokemonDatabase::CreatePokemon(species, 50);
-                    if (pkmn) pkmn->SetCaughtBall(bestBall);
-                    if (!pkmn) {
-                        feedback = { "Something went wrong. Come back later." };
-                        m_Character->AddMoney(price);
-                        m_Character->AddItem(bestBall, ItemCategory::POKEBALLS, 1);
-                    } else if (m_Character->ReceivePokemon(pkmn)) {
-                        feedback = { "Transaction complete!", "Received " + species + "! It was placed in your party." };
-                    } else {
-                        feedback = { "Transaction complete!", "Your party is full, so " + species + " was sent to the PC." };
-                    }
-                }
-            }
-
-        show_feedback:
-            m_CurrentState = State::DIALOGUE;
-            m_DialogueBoxUI->SetVisible(true);
-            m_DialogueUI->SetVisible(true);
-            m_CurrentDialogueLines = feedback;
-            m_CurrentDialogueIndex = 0;
-            m_DialogueText->SetText(m_CurrentDialogueLines[0]);
-            float textHalfWidth = m_DialogueText->GetSize().x / 2.0f;
-            m_DialogueUI->m_Transform.translation.x = -600.0f + textHalfWidth;
-            break;
-        }
-
-        default: {
-            m_CurrentState = State::UPDATE;
-            break;
-        }
-    }
-}
-
-
 void App::ProcessTitleState() {
     if (m_SettingsMenu->IsOpen()) {
         m_SettingsMenu->Update();
@@ -1259,140 +909,19 @@ void App::UseFieldItem(int partyIndex) {
     std::shared_ptr<Pokemon> target = party[partyIndex];
 
     ItemHelper::UseResult used = ItemHelper::ApplyEffect(m_Character, target, item);
-    std::vector<std::string> lines = { used.message };
+    std::vector<DialogueLine> lines = { used.message };
 
     if (used.success && !used.levelsGained.empty()) {
-        // Same level-up text and move learning as in battle. App's dialogue
-        // still uses its own "[LEARN_MOVE]<idx>|<move>" line for the prompt.
+        // Same level-up text and move learning as in battle.
         for (const auto& e : BattleManager::LevelUpEvents(*target, used.levelsGained, partyIndex)) {
             if (e.type == BattleEvent::Type::Message)
                 lines.push_back(e.text);
             else if (e.type == BattleEvent::Type::LearnMove)
-                lines.push_back("[LEARN_MOVE]" + std::to_string(partyIndex) + "|" + e.text);
+                lines.push_back(DialogueLine::LearnMove(partyIndex, e.text));
             // LevelUp only refreshes battle panels: nothing to show here.
         }
         // Evolve after any new moves are settled, like after a battle.
-        if (PokemonDatabase::GetEvolution(*target)) {
-            lines.push_back("[EVOLVE]" + std::to_string(partyIndex));
-        }
+        if (PokemonDatabase::GetEvolution(*target)) lines.push_back(DialogueLine::Evolve(partyIndex));
     }
     ShowDialogue(lines);
-}
-
-void App::ShowDialogue(const std::vector<std::string>& lines) {
-    if (lines.empty()) return;
-    m_ActiveNPC = nullptr;                 // plain message: no NPC action afterwards
-    m_StartMenu->SetVisible(false);
-    m_CurrentDialogueLines = lines;
-    m_CurrentDialogueIndex = 0;
-    m_DialogueBoxUI->SetVisible(true);
-    m_DialogueUI->SetVisible(true);
-    m_CurrentState = State::DIALOGUE;
-    ShowDialogueLine();
-}
-
-void App::SetDialogueText(const std::string& text) {
-    m_DialogueText->SetText(text);
-    float textHalfWidth = m_DialogueText->GetSize().x / 2.0f;
-    m_DialogueUI->m_Transform.translation.x = -600.0f + textHalfWidth;
-}
-
-void App::ShowDialogueLine() {
-    if (m_CurrentDialogueIndex >= m_CurrentDialogueLines.size()) return;
-    std::string& line = m_CurrentDialogueLines[m_CurrentDialogueIndex];
-    auto& party = m_Character->GetParty();
-
-    // "[LEARN_MOVE]<idx>|<move>": a party member wants a 5th move
-    if (line.rfind("[LEARN_MOVE]", 0) == 0) {
-        std::string payload = line.substr(std::string("[LEARN_MOVE]").size());
-        size_t bar = payload.find('|');
-        int idx = (bar == std::string::npos) ? -1 : std::atoi(payload.substr(0, bar).c_str());
-        if (idx >= 0 && idx < static_cast<int>(party.size()) && party[idx]) {
-            m_FieldLearn = {};
-            m_FieldLearn.active = true;
-            m_FieldLearn.target = party[idx];
-            m_FieldLearn.move   = payload.substr(bar + 1);
-            ShowFieldLearnPrompt();
-            return;
-        }
-        line = "...";   // malformed tag: show a harmless line instead
-    }
-
-    // "[EVOLVE]<idx>": evolve now and announce it
-    if (line.rfind("[EVOLVE]", 0) == 0) {
-        int idx = std::atoi(line.substr(std::string("[EVOLVE]").size()).c_str());
-        if (idx >= 0 && idx < static_cast<int>(party.size()) && party[idx]) {
-            auto& pkmn = party[idx];
-            std::string oldName = pkmn->GetName();
-            pkmn->ClearEvolutionCheck();
-            if (PokemonDatabase::Evolve(*pkmn)) {
-                line = "What? " + oldName + " is evolving!";
-                m_CurrentDialogueLines.insert(m_CurrentDialogueLines.begin() + m_CurrentDialogueIndex + 1,
-                    "Congratulations! Your " + oldName + " evolved into " + pkmn->GetName() + "!");
-            } else {
-                line = oldName + " looks happy.";
-            }
-        } else {
-            line = "...";
-        }
-    }
-
-    SetDialogueText(m_CurrentDialogueLines[m_CurrentDialogueIndex]);
-}
-
-void App::ShowFieldLearnPrompt() {
-    const auto& p = m_FieldLearn.target;
-    if (!m_FieldLearn.choosing) {
-        SetDialogueText(p->GetName() + " wants to learn " + m_FieldLearn.move + ",\n"
-                        "but it already knows 4 moves.\n"
-                        "Forget a move?  [Z] Yes  [X] No");
-        return;
-    }
-    auto moves = p->GetMoves();
-    auto cell = [&](int i) {
-        std::string name = (i < static_cast<int>(moves.size())) ? moves[i] : "-";
-        return std::string(i == m_FieldLearn.cursor ? "> " : "   ") + name;
-    };
-    SetDialogueText("Forget which move?  [Z] Forget  [X] Cancel\n" +
-                    cell(0) + "        " + cell(1) + "\n" +
-                    cell(2) + "        " + cell(3));
-}
-
-void App::ProcessFieldLearnPrompt() {
-    auto& prompt = m_FieldLearn;
-    const std::string name = prompt.target->GetName();
-    auto finish = [&](const std::string& text) {
-        prompt = {};
-        m_CurrentDialogueLines[m_CurrentDialogueIndex] = text;   // the result replaces the prompt line
-        SetDialogueText(text);
-    };
-
-    if (!prompt.choosing) {
-        if (Util::Input::IsKeyDown(Util::Keycode::Z)) {
-            prompt.choosing = true;
-            prompt.cursor = 0;
-            ShowFieldLearnPrompt();
-        } else if (Util::Input::IsKeyDown(Util::Keycode::X) || Util::Input::IsKeyDown(Util::Keycode::ESCAPE)) {
-            finish(name + " did not learn " + prompt.move + ".");
-        }
-        return;
-    }
-
-    const int count = static_cast<int>(prompt.target->GetMoves().size());
-    bool moved = false;
-    if (Util::Input::IsKeyDown(Util::Keycode::UP) || Util::Input::IsKeyDown(Util::Keycode::DOWN)) {
-        prompt.cursor = (prompt.cursor + 2) % 4;
-        moved = true;
-    } else if (Util::Input::IsKeyDown(Util::Keycode::LEFT) || Util::Input::IsKeyDown(Util::Keycode::RIGHT)) {
-        prompt.cursor += (prompt.cursor % 2 == 0) ? 1 : -1;
-        moved = true;
-    } else if (Util::Input::IsKeyDown(Util::Keycode::Z) && prompt.cursor < count) {
-        std::string forgotten = prompt.target->ReplaceMove(prompt.cursor, prompt.move);
-        finish("1, 2, and... Poof!\n" + name + " forgot " + forgotten + " and learned " + prompt.move + "!");
-        return;
-    } else if (Util::Input::IsKeyDown(Util::Keycode::X) || Util::Input::IsKeyDown(Util::Keycode::ESCAPE)) {
-        finish(name + " did not learn " + prompt.move + ".");
-        return;
-    }
-    if (moved) ShowFieldLearnPrompt();
 }

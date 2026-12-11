@@ -31,7 +31,7 @@ ctest --test-dir build/tests --output-on-failure
 ```
 
 1. The build must succeed with no new warnings.
-2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: resource/user-folder paths, type chart, damage, enemy AI, turn order, escaping, PP/Struggle, stat stages, battle event order, stat formula, EXP/evolution, save round-trip and corrupt saves, a 2,000-battle soak test, and **data consistency** (every learnset move exists, every species knows a move by Lv 5, every `evolvesTo`/encounter/trainer species exists, `types.json` covers all 18 types). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`.
+2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: resource/user-folder paths, type chart, damage, enemy AI, turn order, escaping, PP/Struggle, stat stages, battle event order, NPC actions (starters, buying Pokémon, warps, healing), stat formula, EXP/evolution, save round-trip and corrupt saves, a 2,000-battle soak test, and **data consistency** (every learnset move exists, every species knows a move by Lv 5, every `evolvesTo`/encounter/trainer species exists, `types.json` covers all 18 types). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`.
 3. GitHub Actions (`.github/workflows/ci.yml`) runs the same build and tests on Ubuntu 24.04 for every push and pull request, and checks the `cmake --install` layout. A `v*` tag builds Release and attaches the Linux zip to a GitHub release. Run the tests locally first anyway.
 4. UI, maps and animation can only be checked by running the game. Say so in your summary if you couldn't.
 
@@ -61,21 +61,23 @@ Resources/
 
 ## 3. Architecture
 
-### App (`App.cpp`, ~1,400 lines) — top-level state machine
+### App (`App.cpp` ~930 lines + `AppDialogue.cpp`) — top-level state machine
 
 `App::State`: `START → TITLE → UPDATE` (overworld) and from there `DIALOGUE`, `START_MENU`, `POKEMON_MENU`, `INVENTORY_MENU`, `BATTLE`, `SHOP`, `PC`, `SETTINGS`, `END`. `App::Update()` dispatches to one `Process<State>State()` per state.
 
 - `App::Start()` copies saves/settings from older versions into the user folder (`ResourcePaths::MigrateLegacyUserFiles`), then initialises databases (`MoveDatabase`, `PokemonDatabase`, `TrainerDatabase`, `ItemDatabase`), settings and the title screen.
 - `App::InitGameLoad(slot)` clears `GameFlags`, then loads a save slot (or starts a new game) — called once per run; there is no return-to-title.
 - Overworld: `HandleOverworldInteraction` (NPCs, props such as the PC), `HandleOverworldWarping` (doors), `HandleOverworldEncounters` (wild battles on grass).
-- `ProcessDialogueState` (~316 lines) runs NPC actions after dialogue. NPC `action` values: `HEAL`, `SHOP`, `BATTLE`, `GIVE_ITEM`, `CHECK_ITEM`, `SELECT_STARTER`, `BUY_POKEMON`, `WARP`, `NONE`.
+- Dialogue lives in `src/AppDialogue.cpp`. `OpenDialogue(lines, npc)` opens the box (the NPC's action runs when it closes); `ShowDialogue(lines)` is a plain message. Lines are `DialogueLine`s: text, or `LearnMove`/`Evolve` steps for field level-ups (Rare Candy).
+- When the last line closes, `ProcessDialogueState` copies the NPC's action into an `NpcActionRequest` (`TakeNpcAction`), releases `m_ActiveNPC`, and `RunNpcAction` calls one `Handle<Action>Action` per NPC `action` value: `HEAL`, `SHOP`, `BATTLE`, `GIVE_ITEM`, `CHECK_ITEM`, `SELECT_STARTER`, `BUY_POKEMON`, `WARP`, `NONE`. A new action needs a value in `NPCAction`, a handler, and a case there.
+- The rules behind those actions that don't need the screen (healing, which starters exist, parsing warp data, selling Pokémon) are in `NpcActions` (`include/NpcActions.hpp`) and tested headlessly. The Pokémon for sale and the starters are still hard-coded there.
 
 ### Battle
 
 - `BattleManager` — pure rules: damage, turn order (speed ties are a coin flip), PP/Struggle, status conditions, stat stages (−6..+6 on Attack, Defense, Sp. Atk, Sp. Def, Speed, accuracy, evasion; stored on `Pokemon`, not saved, reset when a Pokémon enters battle or switches in; main-series multipliers), catching, escaping (`TryEscape`: main-series formula, a failed attempt costs the turn), EXP, level-up moves, evolution. States: `SELECTING_ACTION`, `SELECTING_MOVE`, `EXECUTING_PLAYER_TURN`, `EXECUTING_ENEMY_TURN`, `SHOWING_MESSAGE`, `BATTLE_WON`, `BATTLE_LOST`, `CATCHING`, `BATTLE_ESCAPED`. Enemy move choice is `ChooseEnemyMove()`: wild Pokémon pick at random; trainers pick the highest `ExpectedDamageScore` (power × STAB × effectiveness × accuracy × attack/defense), random among ties, random if nothing does damage.
 - `TypeChart` — type effectiveness loaded from `Resources/data/types.json` (18 types; pairs not listed are 1×).
 - `BattleUI` (~1,430 lines) — rendering and menus; `BattleAnimator` / `BattleAnimation` / `PokeballAnimator` — animations.
-- **Manager → UI communication is typed events** (`include/BattleEvent.hpp`): `Message` (one line of text), `PlayAnimation{key, playerSide}`, `HpChanged{playerSide, hp}`, `LevelUp`, `RefreshPlayer`, `LearnMove{move, partyIndex}`. `TurnResult::events` holds a turn's events in order (`Say()` / `Add()` to build, `Text()` joins the messages for tests and logs); `UseItem`/`SwitchPlayerPokemon` leave theirs for `TakePendingEvents()`; `LevelUpEvents()` is shared by battle and field level-ups. `BattleUI` keeps a `std::deque<BattleEvent>` and plays them in its `WAITING_TEXT` state (`QueueMessage` / `QueueEvents` add to it). A new kind of event needs a case in that switch. App's field dialogue still uses two string tags of its own, `[LEARN_MOVE]idx|move` and `[EVOLVE]idx` (`App::ShowDialogueLine`).
+- **Manager → UI communication is typed events** (`include/BattleEvent.hpp`): `Message` (one line of text), `PlayAnimation{key, playerSide}`, `HpChanged{playerSide, hp}`, `LevelUp`, `RefreshPlayer`, `LearnMove{move, partyIndex}`. `TurnResult::events` holds a turn's events in order (`Say()` / `Add()` to build, `Text()` joins the messages for tests and logs); `UseItem`/`SwitchPlayerPokemon` leave theirs for `TakePendingEvents()`; `LevelUpEvents()` is shared by battle and field level-ups. `BattleUI` keeps a `std::deque<BattleEvent>` and plays them in its `WAITING_TEXT` state (`QueueMessage` / `QueueEvents` add to it). A new kind of event needs a case in that switch.
 
 ### Paths
 
@@ -129,7 +131,7 @@ Every name used across files (moves in learnsets, species in encounters/trainers
 
 ## 6. Current state and backlog
 
-Verified on Windows (MinGW) with `ctest`: 66 tests pass. Working: runtime resource and user-folder paths, save migration, stat scaling, saves (level, EXP, PP, status, held item, PC box), corrupt-save handling, status conditions, PP/Struggle, move learning/replacement, evolution (55 species), catching, switching in after a faint, full type chart, trainer AI, escape odds, stat stages (26 status moves such as Growl, Smokescreen and Swords Dance, plus side effects of 9 damaging moves such as Psychic, Bubble and Close Combat).
+Verified on Windows (MinGW) with `ctest`: 77 tests pass. Working: runtime resource and user-folder paths, save migration, stat scaling, saves (level, EXP, PP, status, held item, PC box), corrupt-save handling, status conditions, PP/Struggle, move learning/replacement, evolution (55 species), catching, switching in after a faint, full type chart, trainer AI, escape odds, stat stages (26 status moves such as Growl, Smokescreen and Swords Dance, plus side effects of 9 damaging moves such as Psychic, Bubble and Close Combat).
 
 ### Gameplay gaps (highest priority first)
 
@@ -145,6 +147,6 @@ Verified on Windows (MinGW) with `ctest`: 66 tests pass. Working: runtime resour
 
 ### Structure (do incrementally, not as one big rewrite)
 
-- Split `App.cpp` into per-state scenes (overworld, dialogue, battle, menus); `ProcessDialogueState` first.
+- Split `App.cpp` into per-state scenes (overworld, battle, menus); dialogue is already in `AppDialogue.cpp`. Move the sale list and starters from `NpcActions` into JSON.
 - Split `BattleUI.cpp` by menu (fight / bag / party / messages).
 - Replace `NPC*` raw pointers held across map loads (e.g. `m_ActiveNPC`).
