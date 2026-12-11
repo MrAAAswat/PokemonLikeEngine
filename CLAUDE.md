@@ -76,7 +76,7 @@ Resources/
 
 - `BattleManager` — pure rules: damage, turn order (speed ties are a coin flip), PP/Struggle, status conditions, stat stages (−6..+6 on Attack, Defense, Sp. Atk, Sp. Def, Speed, accuracy, evasion; stored on `Pokemon`, not saved, reset when a Pokémon enters battle or switches in; main-series multipliers), catching, escaping (`TryEscape`: main-series formula, a failed attempt costs the turn), EXP, level-up moves, evolution. States: `SELECTING_ACTION`, `SELECTING_MOVE`, `EXECUTING_PLAYER_TURN`, `EXECUTING_ENEMY_TURN`, `SHOWING_MESSAGE`, `BATTLE_WON`, `BATTLE_LOST`, `CATCHING`, `BATTLE_ESCAPED`. Enemy move choice is `ChooseEnemyMove()`: wild Pokémon pick at random; trainers pick the highest `ExpectedDamageScore` (power × STAB × effectiveness × accuracy × attack/defense), random among ties, random if nothing does damage.
 - `TypeChart` — type effectiveness loaded from `Resources/data/types.json` (18 types; pairs not listed are 1×).
-- `BattleUI` (~1,430 lines) — rendering and menus; `BattleAnimator` / `BattleAnimation` / `PokeballAnimator` — animations.
+- `BattleUI` — the battle screen, one class split over five files: `BattleUI.cpp` (setup, `Update()`, HP/EXP bars, intro, panels, sprites), `BattleUIFight.cpp` (command menu, move menu, Run, "forget a move?"), `BattleUIBag.cpp` (bag, throwing balls, catch animation), `BattleUIParty.cpp` (switching, using an item on a Pokémon) and `BattleUIMessages.cpp` (the event queue, then next turn / next trainer Pokémon / win / loss). `Update()` calls one `Update<State>()` per `UIState`; a handler returns `true` to end the frame without `UpdateMenuVisibility()`. `BattleAnimator` / `BattleAnimation` / `PokeballAnimator` — animations.
 - **Manager → UI communication is typed events** (`include/BattleEvent.hpp`): `Message` (one line of text), `PlayAnimation{key, playerSide}`, `HpChanged{playerSide, hp}`, `LevelUp`, `RefreshPlayer`, `LearnMove{move, partyIndex}`. `TurnResult::events` holds a turn's events in order (`Say()` / `Add()` to build, `Text()` joins the messages for tests and logs); `UseItem`/`SwitchPlayerPokemon` leave theirs for `TakePendingEvents()`; `LevelUpEvents()` is shared by battle and field level-ups. `BattleUI` keeps a `std::deque<BattleEvent>` and plays them in its `WAITING_TEXT` state (`QueueMessage` / `QueueEvents` add to it). A new kind of event needs a case in that switch.
 
 ### Paths
@@ -148,5 +148,4 @@ Verified on Windows (MinGW) with `ctest`: 77 tests pass. Working: runtime resour
 ### Structure (do incrementally, not as one big rewrite)
 
 - Split `App.cpp` into per-state scenes (overworld, battle, menus); dialogue is already in `AppDialogue.cpp`. Move the sale list and starters from `NpcActions` into JSON.
-- Split `BattleUI.cpp` by menu (fight / bag / party / messages).
 - Replace `NPC*` raw pointers held across map loads (e.g. `m_ActiveNPC`).

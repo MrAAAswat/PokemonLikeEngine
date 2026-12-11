@@ -32,6 +32,10 @@ set(SRC_FILES
     BattleEvent.cpp
     NpcActions.cpp
     AppDialogue.cpp
+    BattleUIFight.cpp
+    BattleUIBag.cpp
+    BattleUIParty.cpp
+    BattleUIMessages.cpp
     ResourcePaths.cpp
     TypeChart.cpp
 
