@@ -1,0 +1,19 @@
+# Matches the existing style. Use it for new and changed code; the existing
+# files have not been reformatted (that would be one huge diff).
+#   clang-format -i path/to/File.cpp
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 100
+AccessModifierOffset: -4
+PointerAlignment: Left
+ReferenceAlignment: Left
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortBlocksOnASingleLine: Empty
+AlignConsecutiveAssignments: Consecutive
+BreakBeforeBraces: Attach
+IndentCaseLabels: true
+NamespaceIndentation: All
+SortIncludes: Never
+FixNamespaceComments: true

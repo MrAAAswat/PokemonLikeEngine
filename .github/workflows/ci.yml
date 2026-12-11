@@ -1,0 +1,41 @@
+# Builds the game on Linux and runs the headless game-logic tests.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      # PTSD builds SDL2, GLEW and friends from source; these are the
+      # system headers they need (OpenGL, X11, audio).
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ \
+            libgl1-mesa-dev libglu1-mesa-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
+            libxss-dev libxfixes-dev libxinerama-dev \
+            libasound2-dev libpulse-dev
+
+      # Downloaded dependency sources (PTSD puts them in PTSD/lib).
+      - name: Cache dependency downloads
+        uses: actions/cache@v4
+        with:
+          path: PTSD/lib
+          key: ptsd-lib-${{ hashFiles('PTSD/cmake/Dependencies.cmake') }}
+
+      - name: Configure
+        run: cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -B build
+
+      - name: Build
+        run: cmake --build build -j4
+
+      - name: Test
+        run: ctest --test-dir build/tests --output-on-failure

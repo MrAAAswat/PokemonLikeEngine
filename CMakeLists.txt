@@ -4,6 +4,9 @@ project(PokemonRIPOFF)
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 set(CMAKE_CXX_STANDARD 17)
 
+# build/compile_commands.json, for clangd and other editor tooling.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
 cmake_policy(SET CMP0135 NEW)
 
 include(FetchContent)

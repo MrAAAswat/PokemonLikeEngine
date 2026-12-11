@@ -19,7 +19,7 @@ cmake --build build -j4
   - If `github.com/.../archive/refs/tags/...zip` downloads are blocked (some sandboxes), `git clone --depth 1 --branch <tag>` spdlog `v1.10.0`, googletest `v1.13.0` and imgui `v1.90.4-docking` into `PTSD/lib/<name>` and pass `-DFETCHCONTENT_SOURCE_DIR_SPDLOG=…` (and `_GOOGLETEST`, `_IMGUI`) pointing at them.
 - **Use `-j4` or lower** on machines with little RAM; `-j16` has been seen to get `cc1plus` killed.
 - Include paths are case-sensitive on Linux/macOS: PTSD headers are under `Util/`, `Core/`, not `util/`.
-- A clean build has 4 known warnings in game code (3 unused parameters in `MapGenerator.cpp`; GCC on Windows also reports an unused `TypeToString` in `PokemonMenu.cpp`, Linux reports an extra `;` in `Character.hpp`). Don't add more.
+- A clean build has 5 known warnings in game code on Linux (3 unused parameters in `MapGenerator.cpp`, an unused `TypeToString` in `PokemonMenu.cpp`, an extra `;` in `Character.hpp`); MinGW reports the first 4. Don't add more.
 - Game code under `src/` is built once as the static library `PokemonGame`; the game (`main.cpp`) and the tests both link it.
 
 ### Verifying a change
@@ -31,7 +31,7 @@ ctest --test-dir build/tests --output-on-failure
 
 1. The build must succeed with no new warnings.
 2. All tests in `tests/` must pass. They run headlessly (no window) against the real `Resources/`: type chart, damage, enemy AI, turn order, escaping, PP/Struggle, stat formula, EXP/evolution, save round-trip and corrupt saves, a 2,000-battle soak test, and **data consistency** (every learnset move exists, every species knows a move by Lv 5, every `evolvesTo`/encounter/trainer species exists, `types.json` covers all 18 types). Add a test with each logic or data fix. New test files go in `TEST_FILES` in `files.cmake`; tests call `InitDatabasesOnce()` from `tests/TestHelpers.hpp`.
-3. There is no CI yet; run the tests locally.
+3. GitHub Actions (`.github/workflows/ci.yml`) runs the same build and tests on Ubuntu 24.04 for every push and pull request. Run them locally first anyway.
 4. UI, maps and animation can only be checked by running the game. Say so in your summary if you couldn't.
 
 ---
@@ -42,7 +42,9 @@ ctest --test-dir build/tests --output-on-failure
 include/, src/      Game code (one .hpp/.cpp pair per class, PascalCase)
 tests/              googletest tests (own CMakeLists.txt; target PokemonTests)
 files.cmake         Explicit list of src/, include/ and tests/ files — ADD NEW FILES HERE
-CMakeLists.txt      Uses PTSD from ./PTSD (FETCHCONTENT_SOURCE_DIR_PTSD)
+CMakeLists.txt      Uses PTSD from ./PTSD (FETCHCONTENT_SOURCE_DIR_PTSD); writes build/compile_commands.json
+.github/workflows/  CI: Linux Debug build + tests
+.clang-format       Formatting for new and changed code
 PTSD/               Vendored, locally modified framework. Don't edit unless the task is about PTSD.
 Resources/
   data/             JSON game data (see §4)
@@ -108,7 +110,7 @@ Every name used across files (moves in learnsets, species in encounters/trainers
 
 ## 5. Conventions and rules
 
-- C++17, classes `PascalCase`, members `m_Name`, statics `s_Name`, 4-space indent. No root `.clang-format` yet — match the surrounding code.
+- C++17, classes `PascalCase`, members `m_Name`, statics `s_Name`, 4-space indent. Format new and changed code with the root `.clang-format`; existing files haven't been reformatted, so don't reformat lines you aren't changing.
 - Prefer moving hard-coded data into `Resources/data/*.json` over adding constants to code.
 - Randomness currently uses `rand()`; don't add new kinds of RNG without a reason.
 - Don't commit: `build/`, `save_slot_*.json`, `settings.json`, editor swap files (all in `.gitignore`).
@@ -130,9 +132,7 @@ Verified on Windows (MinGW) with `ctest`: 41 tests pass. Working: stat scaling, 
 
 ### Infrastructure
 
-- Add GitHub Actions: Linux Debug build + `ctest --test-dir build/tests` on push.
 - Make Release builds work (copy `Resources/` next to the binary; resolve it relative to the executable). Write saves/settings to a user data folder.
-- Add root `.clang-format`; set `CMAKE_EXPORT_COMPILE_COMMANDS ON`.
 - Decide whether `README.pdf` belongs in git.
 - Rename `Resources/Battle_anim/Trovão.png` to ASCII.
 
